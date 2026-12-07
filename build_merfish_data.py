@@ -226,14 +226,25 @@ def process_sample(zip_path: Path):
         thresh = float(np.percentile(a.obs["total_counts"], 10))
         passed = a.obs["total_counts"].values >= thresh
 
-        raw_x = a.obsm["spatial"][:, 0].tolist()
-        raw_y = a.obsm["spatial"][:, 1].tolist()
+        # The QC view plots every raw cell (pass + fail), unlike the other
+        # stages which already work from the post-QC subsample below -- at
+        # true single-cell resolution that's hundreds of thousands of
+        # tightly-packed points, which just saturate into a solid mass at
+        # any reasonable zoom (not a bug, just too dense to read). Subsample
+        # for the QC plot specifically; the reported counts/threshold above
+        # still reflect the FULL raw population, not this display sample.
+        qc_idx = np.arange(a.n_obs)
+        if a.n_obs > MAX_CELLS:
+            rng_qc = np.random.default_rng(1)
+            qc_idx = np.sort(rng_qc.choice(a.n_obs, size=MAX_CELLS, replace=False))
+
+        spatial_raw = a.obsm["spatial"]
         qc_payload = {
-            "cell_id": a.obs_names.tolist(),
-            "x": raw_x, "y": raw_y,
-            "total_counts": a.obs["total_counts"].tolist(),
-            "n_genes": a.obs["n_genes"].tolist(),
-            "passed_qc": passed.tolist(),
+            "cell_id": a.obs_names[qc_idx].tolist(),
+            "x": spatial_raw[qc_idx, 0].tolist(), "y": spatial_raw[qc_idx, 1].tolist(),
+            "total_counts": a.obs["total_counts"].values[qc_idx].tolist(),
+            "n_genes": a.obs["n_genes"].values[qc_idx].tolist(),
+            "passed_qc": passed[qc_idx].tolist(),
             "min_counts_threshold": round(thresh, 1),
         }
 
