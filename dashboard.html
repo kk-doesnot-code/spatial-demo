@@ -80,6 +80,31 @@
     color: var(--text-faint); font-size: 12px; letter-spacing: 0.02em;
   }
 
+  .gene-query {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 18px 0 18px;
+  }
+  .gene-query input {
+    flex: 1; background: transparent; color: var(--text);
+    border: 1px solid var(--line); border-radius: 0;
+    padding: 7px 10px; font-size: 12.5px; font-family: inherit;
+    letter-spacing: 0.02em;
+  }
+  .gene-query input::placeholder { color: var(--text-faint); }
+  .gene-query input:focus { outline: none; border-color: var(--text-dim); }
+  .gene-query button {
+    background: transparent; color: var(--text-dim);
+    border: 1px solid var(--line); cursor: pointer;
+    font-size: 13px; padding: 7px 11px; font-family: inherit;
+  }
+  .gene-query button:hover { color: var(--text); border-color: var(--text-dim); }
+  .gene-status {
+    padding: 4px 18px 0 18px; font-size: 11px; color: var(--text-faint);
+    min-height: 15px;
+  }
+  .gene-status.error { color: #ff8a65; }
+  .gene-status.active { color: var(--text-dim); }
+
   .right {
     display: grid;
     grid-template-rows: auto 1fr;
@@ -90,10 +115,22 @@
     display: flex; flex-direction: column; min-height: 0;
     border-top: 1px solid var(--line);
   }
+  .plot-pane .label-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px 0 18px;
+  }
   .plot-pane .label {
     font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--text-faint); padding: 14px 18px 0 18px;
+    color: var(--text-faint);
   }
+  .view-toggle { display: none; gap: 6px; }
+  .view-toggle button {
+    background: transparent; color: var(--text-faint);
+    border: 1px solid var(--line); cursor: pointer;
+    font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 4px 10px; font-family: inherit;
+  }
+  .view-toggle button.active { color: var(--text); border-color: var(--text-dim); }
   #plot { flex: 1; min-height: 0; }
   .caption {
     padding: 0 18px 16px 18px;
@@ -158,6 +195,12 @@
 
   <div class="main">
     <div class="slides">
+      <div class="gene-query">
+        <input type="text" id="gene-input" list="gene-list" placeholder="Query a gene (e.g. EGFR)…" autocomplete="off">
+        <datalist id="gene-list"></datalist>
+        <button id="gene-clear" title="Clear gene query">×</button>
+      </div>
+      <div class="gene-status" id="gene-status"></div>
       <div class="label">ST slide</div>
       <div class="subtitle" id="slide-subtitle"></div>
       <div id="slide-plot"></div>
@@ -167,13 +210,14 @@
       <div class="controls">
         <div class="control">
           <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="stage-val">Raw</span></div>
-          <input type="range" id="stage-slider" min="0" max="4" step="1" value="0">
+          <input type="range" id="stage-slider" min="0" max="5" step="1" value="0">
           <div class="tick-row">
             <span data-stage="0">Raw</span>
-            <span data-stage="1">Normalized</span>
-            <span data-stage="2">HVGs</span>
-            <span data-stage="3">PCA</span>
-            <span data-stage="4">Clustered</span>
+            <span data-stage="1">QC</span>
+            <span data-stage="2">Normalized</span>
+            <span data-stage="3">HVGs</span>
+            <span data-stage="4">PCA</span>
+            <span data-stage="5">Clustered</span>
           </div>
         </div>
 
@@ -191,7 +235,13 @@
       </div>
 
       <div class="plot-pane">
-        <div class="label" id="plot-label">Raw</div>
+        <div class="label-row">
+          <div class="label" id="plot-label">Raw</div>
+          <div class="view-toggle" id="cluster-view-toggle">
+            <button data-view="pca" class="active">PCA</button>
+            <button data-view="dotplot">Markers</button>
+          </div>
+        </div>
         <div id="plot"></div>
         <div class="caption" id="caption"></div>
       </div>
@@ -200,15 +250,16 @@
 </div>
 
 <script>
-const STAGE_NAMES = ["Raw", "Normalized", "HVGs", "PCA", "Clustered"];
+const STAGE_NAMES = ["Raw", "QC", "Normalized", "HVGs", "PCA", "Clustered"];
 const RES_VALUES = ["0.5", "1.0", "1.5"];
 
 const CAPTIONS = [
   "Raw per-spot total UMI counts, straight off the sequencer. Spread is mostly technical (how much of each spot's library got sequenced), not biological — this is the problem normalization fixes.",
-  "Same metric after normalize_total + log1p. Every spot is now scaled to the same total (10,000) before the log transform — the sequencing-depth differences above are gone.",
-  "Each point is one gene: mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from.",
+  "Every raw spot, scored for quality before anything is normalized or clustered. Left: genes detected per spot spatially, dim/small markers = spots that fail the filter. Right: total counts vs genes detected, colored by % mitochondrial reads — a joint view of which spots are low-quality vs. just biologically sparse.",
+  "Same metric after normalize_total + log1p, shown on the left; the original raw-count coloring is mirrored on the right so the two sit side by side. Every spot is now scaled to the same total (10,000) before the log transform — the sequencing-depth differences on the right are gone on the left.",
+  "Each point is one gene: mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from. Shown on both sides since this is a gene-level view, not a spatial one.",
   "The HVG-only expression matrix reduced to its first two principal components. One color because nothing has been labeled yet — just checking whether there's structure at all before trying to carve it up.",
-  "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. These are this script's own unsupervised clusters, not a published annotation from the paper."
+  "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. Switch to \"Markers\" to see curated marker-gene expression summarized per cluster instead. These are this script's own unsupervised clusters, not a published annotation from the paper."
 ];
 
 const CLUSTER_PALETTE = ['#e8e8e8','#8a8a8a','#4a9eff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#aed581','#9575cd','#4db6ac','#ffb74d','#7986cb','#dce775','#4fc3f7'];
@@ -216,6 +267,8 @@ const idxRange = (n) => Array.from({length: n}, (_, i) => i);
 
 let manifest = [];
 let currentData = null;
+let activeGeneQuery = null;
+let clusterView = 'pca';
 
 const sectionSelect = document.getElementById('section-select');
 const stageSlider = document.getElementById('stage-slider');
@@ -228,6 +281,11 @@ const resVal = document.getElementById('res-val');
 const qcBadge = document.getElementById('qc-badge');
 const slideSubtitle = document.getElementById('slide-subtitle');
 const patientMeta = document.getElementById('patient-meta');
+const geneInput = document.getElementById('gene-input');
+const geneList = document.getElementById('gene-list');
+const geneClearBtn = document.getElementById('gene-clear');
+const geneStatus = document.getElementById('gene-status');
+const clusterViewToggle = document.getElementById('cluster-view-toggle');
 
 function updateTicks() {
   document.querySelectorAll('[data-stage]').forEach(el => {
@@ -240,6 +298,12 @@ function updateTicks() {
   resVal.textContent = RES_VALUES[parseInt(resSlider.value, 10)];
 }
 
+function setGeneStatus(msg, isError) {
+  geneStatus.textContent = msg || '';
+  geneStatus.classList.toggle('error', !!isError);
+  geneStatus.classList.toggle('active', !isError && !!msg);
+}
+
 async function loadManifest() {
   const res = await fetch('dashboard_data/manifest.json');
   manifest = await res.json();
@@ -249,6 +313,11 @@ async function loadManifest() {
 async function loadSection(file) {
   const res = await fetch(`dashboard_data/${file}`);
   currentData = await res.json();
+  currentData.geneExprCache = null;
+  activeGeneQuery = null;
+  geneInput.value = '';
+  setGeneStatus('', false);
+
   qcBadge.innerHTML = `<b>${currentData.n_spots_after_qc}</b> / ${currentData.n_spots_raw} spots passed QC &nbsp;·&nbsp; <b>${currentData.n_hvgs}</b> HVGs`;
 
   const m = currentData.metadata;
@@ -256,26 +325,71 @@ async function loadSection(file) {
     ? `<b>${m.age}${m.sex}</b> &nbsp;·&nbsp; Grade ${m.grade} IDH-${m.idh} &nbsp;·&nbsp; ${m.location} &nbsp;·&nbsp; MGMT: ${m.mgmt}`
     : '';
 
+  geneList.innerHTML = (currentData.queryable_genes || []).map(g => `<option value="${g}">`).join('');
+
   render();
 }
 
-function renderSlide() {
-  if (!currentData) return;
-  const ti = currentData.tissue_image;
-  const sp = currentData.spatial;
-  const stage = parseInt(stageSlider.value, 10);
+// Lazily fetches this section's per-spot gene-expression file (only the
+// HVGs/markers in `queryable_genes`), the first time a gene is looked up —
+// the main per-section JSON that loads on every section switch deliberately
+// doesn't carry this, to keep that switch fast.
+async function ensureGeneExprLoaded() {
+  if (currentData.geneExprCache) return currentData.geneExprCache;
+  if (!currentData.genes_file) return null;
+  setGeneStatus('Loading gene expression data…', false);
+  const res = await fetch(`dashboard_data/${currentData.genes_file}`);
+  const payload = await res.json();
+  currentData.geneExprCache = payload;
+  return payload;
+}
 
-  if (!ti || !ti.file || !sp || !sp.x || sp.x.length === 0) {
-    document.getElementById('slide-plot').innerHTML =
-      '<div class="no-image">No tissue image available for this section</div>';
-    slideSubtitle.textContent = '';
+async function queryGene(raw) {
+  const q = (raw || '').trim();
+  if (!q) { clearGeneQuery(); return; }
+  const match = (currentData.queryable_genes || []).find(g => g.toLowerCase() === q.toLowerCase());
+  if (!match) {
+    setGeneStatus(`"${q}" isn't in this section's gene panel (HVGs + curated markers)`, true);
     return;
   }
+  const payload = await ensureGeneExprLoaded();
+  if (!payload || !payload.genes[match]) {
+    setGeneStatus(`Couldn't load expression for ${match}`, true);
+    return;
+  }
+  activeGeneQuery = match;
+  setGeneStatus(`Showing ${match} — log-normalized expression`, false);
+  renderSlide();
+}
 
-  // Image row 0 is the top; Plotly's y-axis increases upward, so flip.
-  const yFlipped = sp.y.map(y => ti.height - y);
+function clearGeneQuery() {
+  activeGeneQuery = null;
+  geneInput.value = '';
+  setGeneStatus('', false);
+  renderSlide();
+}
 
-  const dark = {
+function spotText(j, extra) {
+  const sp = currentData.spatial;
+  return `${sp.spot_id[j]}<br>raw counts: ${Math.round(sp.raw_counts[j])}` +
+    (sp.normalized_counts ? `<br>normalized counts: ${sp.normalized_counts[j].toFixed(1)}` : '') +
+    (extra ? `<br>${extra}` : '');
+}
+
+const TISSUE_CONFIG = { displayModeBar: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'] };
+
+// Plotly.newPlot/react only clears a div's previous content when that
+// content was itself a Plotly graph -- a fallback message set via
+// innerHTML (e.g. "no tissue image") is left behind and painted over,
+// not replaced, producing overlapping text. Clear it first whenever it's
+// there.
+function clearFallback(divId) {
+  const el = document.getElementById(divId);
+  if (el && el.querySelector('.no-image')) el.innerHTML = '';
+}
+
+function tissueDarkLayout(ti) {
+  return {
     paper_bgcolor: '#000', plot_bgcolor: '#000',
     font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
     margin: { t: 0, r: 0, b: 0, l: 0 },
@@ -287,19 +401,106 @@ function renderSlide() {
       sizing: 'stretch', layer: 'below',
     }],
   };
-  const config = { displayModeBar: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'] };
+}
 
-  const spotText = (j, extra) =>
-    `${sp.spot_id[j]}<br>raw counts: ${Math.round(sp.raw_counts[j])}` +
-    (sp.normalized_counts ? `<br>normalized counts: ${sp.normalized_counts[j].toFixed(1)}` : '') +
-    (extra ? `<br>${extra}` : '');
+// Draws a tissue image with per-spot continuous-color markers into any div
+// -- shared by the ST slide (raw/normalized/gene-query) and, for the
+// Normalized stage, the right-hand mirrored panel.
+function drawTissueContinuous(divId, ti, x, y, values, textArr, showlegend) {
+  clearFallback(divId);
+  const yFlipped = y.map(v => ti.height - v);
+  const vmin = Math.min(...values), vmax = Math.max(...values);
+  const pad = (vmax - vmin) < 1e-6 ? Math.max(Math.abs(vmax) * 1e-4, 0.5) : 0;
+  const trace = {
+    x, y: yFlipped, mode: 'markers', type: 'scattergl',
+    marker: {
+      color: values, colorscale: 'Viridis', size: 8, opacity: 0.9,
+      cmin: vmin - pad, cmax: vmax + pad,
+      line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
+      showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
+    },
+    text: textArr, hovertemplate: '%{text}<extra></extra>',
+  };
+  Plotly.react(divId, [trace], { ...tissueDarkLayout(ti), showlegend: !!showlegend }, TISSUE_CONFIG);
+}
 
-  let traces, subtitle;
-  if (stage === 4) {
+function renderSlide() {
+  if (!currentData) return;
+  const ti = currentData.tissue_image;
+  const sp = currentData.spatial;
+  const stage = parseInt(stageSlider.value, 10);
+
+  if (!ti || !ti.file) {
+    document.getElementById('slide-plot').innerHTML =
+      '<div class="no-image">No tissue image available for this section</div>';
+    slideSubtitle.textContent = '';
+    return;
+  }
+
+  // A gene query overrides whatever the pipeline-stage view would show,
+  // regardless of which stage is selected.
+  if (activeGeneQuery && currentData.geneExprCache) {
+    const values = currentData.geneExprCache.genes[activeGeneQuery];
+    if (values) {
+      const text = idxRange(values.length).map(j => spotText(j, `${activeGeneQuery} expr: ${values[j].toFixed(2)}`));
+      drawTissueContinuous('slide-plot', ti, sp.x, sp.y, values, text, false);
+      slideSubtitle.textContent = `Gene query — ${activeGeneQuery} (log-normalized expression)`;
+      return;
+    }
+  }
+
+  if (!sp || !sp.x || sp.x.length === 0) {
+    document.getElementById('slide-plot').innerHTML =
+      '<div class="no-image">No tissue image available for this section</div>';
+    slideSubtitle.textContent = '';
+    return;
+  }
+
+  if (stage === 1) {
+    // QC: every raw spot (not just the ones that survive filtering),
+    // colored by genes detected, with failed spots dimmed/shrunk so you can
+    // see spatially where low-quality spots sit.
+    const qc = currentData.qc;
+    if (!qc || !qc.x || qc.x.length === 0) {
+      document.getElementById('slide-plot').innerHTML = '<div class="no-image">No QC data for this section</div>';
+      slideSubtitle.textContent = '';
+      return;
+    }
+    const yFlipped = qc.y.map(v => ti.height - v);
+    const vmin = Math.min(...qc.n_genes), vmax = Math.max(...qc.n_genes);
+    const text = qc.spot_id.map((id, j) =>
+      `${id}<br>total counts: ${Math.round(qc.total_counts[j])}` +
+      `<br>genes detected: ${Math.round(qc.n_genes[j])}` +
+      `<br>% mito: ${qc.pct_mt[j].toFixed(2)}` +
+      `<br>${qc.passed_qc[j] ? 'passed QC' : `FAILED QC (&lt; ${qc.min_genes_threshold} genes)`}`
+    );
+    const trace = {
+      x: qc.x, y: yFlipped, mode: 'markers', type: 'scattergl',
+      marker: {
+        color: qc.n_genes, colorscale: 'Viridis', cmin: vmin, cmax: vmax,
+        size: qc.passed_qc.map(p => p ? 8 : 4),
+        opacity: qc.passed_qc.map(p => p ? 0.9 : 0.3),
+        line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
+        showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
+      },
+      text, hovertemplate: '%{text}<extra></extra>',
+    };
+    clearFallback('slide-plot');
+    Plotly.react('slide-plot', [trace], tissueDarkLayout(ti), TISSUE_CONFIG);
+    slideSubtitle.textContent = `Colored by genes detected — dim/small = failed QC (< ${qc.min_genes_threshold} genes)`;
+
+  } else if (stage === 3) {
+    // HVGs: not a spatial quantity, so mirror the same gene-level scatter
+    // shown on the right, with non-HVG genes dimmed.
+    renderHvgScatter('slide-plot');
+    slideSubtitle.textContent = 'Mirrored from the right panel — mean expression vs normalized dispersion, one point per gene';
+
+  } else if (stage === 5) {
     const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
     const clusterLabels = currentData.clusters[resKey];
     const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
-    traces = uniqueClusters.map((cl, i) => {
+    const yFlipped = sp.y.map(y => ti.height - y);
+    const traces = uniqueClusters.map((cl, i) => {
       const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
       return {
         x: idx.map(j => sp.x[j]), y: idx.map(j => yFlipped[j]),
@@ -310,43 +511,115 @@ function renderSlide() {
         hovertemplate: '%{text}<extra></extra>',
       };
     });
-    subtitle = `Colored by Leiden cluster (resolution ${resKey})`;
+    clearFallback('slide-plot');
+    Plotly.react('slide-plot', traces, {
+      ...tissueDarkLayout(ti),
+      showlegend: true,
+      legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0.4)' },
+    }, TISSUE_CONFIG);
+    slideSubtitle.textContent = `Colored by Leiden cluster (resolution ${resKey})`;
+
   } else {
+    // stage 0 (raw), 2 (normalized), 4 (PCA) -- raw/normalized spatial coloring
     const values = stage === 0 ? sp.raw_counts : (sp.normalized_counts || currentData.normalized.counts_per_spot_before_log);
-    const vmin = Math.min(...values), vmax = Math.max(...values);
-    // Normalized-stage values collapse to ~constant (that's the point) -- a
-    // zero-width color range makes Plotly's gradient degenerate, which is
-    // what was rendering as a blank/white panel. Pad it so there's always a
-    // real range to interpolate across.
-    const pad = (vmax - vmin) < 1e-6 ? Math.max(Math.abs(vmax) * 1e-4, 0.5) : 0;
-    traces = [{
-      x: sp.x, y: yFlipped, mode: 'markers', type: 'scattergl',
-      marker: {
-        color: values, colorscale: 'Viridis', size: 8, opacity: 0.9,
-        cmin: vmin - pad, cmax: vmax + pad,
-        line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
-        showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
-      },
-      text: idxRange(values.length).map(j => spotText(j)),
-      hovertemplate: '%{text}<extra></extra>',
-    }];
-    subtitle = stage === 0
+    const text = idxRange(values.length).map(j => spotText(j));
+    drawTissueContinuous('slide-plot', ti, sp.x, sp.y, values, text, false);
+    slideSubtitle.textContent = stage === 0
       ? 'Colored by raw total counts'
       : 'Colored by normalized total counts — note how uniform this looks now';
   }
+}
 
-  Plotly.react('slide-plot', traces, {
-    ...dark,
-    showlegend: stage === 4,
-    legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0.4)' },
-  }, config);
-  slideSubtitle.textContent = subtitle;
+function renderHvgScatter(divId) {
+  clearFallback(divId);
+  const hvg = currentData.hvg;
+  const colors = hvg.is_hvg.map(f => f ? '#f2f2f2' : '#3a3a3a');
+  const dark = {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 10, r: 16, b: 42, l: 46 },
+    xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a', title: 'Mean expression', type: 'log' },
+    yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a', title: 'Normalized dispersion' },
+  };
+  Plotly.react(divId, [{
+    x: hvg.mean, y: hvg.dispersion_norm, mode: 'markers', type: 'scattergl',
+    marker: { color: colors, size: 6, opacity: 0.8 },
+    text: hvg.gene_name.map((g, j) => `${g}<br>mean=${hvg.mean[j].toFixed(2)}<br>dispersion=${hvg.dispersion_norm[j].toFixed(2)}<br>${hvg.is_hvg[j] ? 'highly variable' : 'not selected'}`),
+    hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
+}
+
+function renderQcScatter() {
+  clearFallback('plot');
+  const qc = currentData.qc;
+  const dark = {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 10, r: 16, b: 42, l: 46 },
+    xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a', title: 'Total counts' },
+    yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a', title: 'Genes detected' },
+  };
+  const text = qc.spot_id.map((id, j) =>
+    `${id}<br>total counts: ${Math.round(qc.total_counts[j])}` +
+    `<br>genes detected: ${Math.round(qc.n_genes[j])}` +
+    `<br>% mito: ${qc.pct_mt[j].toFixed(2)}` +
+    `<br>${qc.passed_qc[j] ? 'passed QC' : `FAILED QC (&lt; ${qc.min_genes_threshold} genes)`}`
+  );
+  Plotly.react('plot', [{
+    x: qc.total_counts, y: qc.n_genes, mode: 'markers', type: 'scattergl',
+    marker: {
+      color: qc.pct_mt, colorscale: 'Viridis', size: 6, opacity: 0.75,
+      showscale: true, colorbar: { title: { text: '% mito', font: { size: 9, color: '#8a8a8a' } }, thickness: 10, tickfont: { size: 9, color: '#8a8a8a' } },
+    },
+    text, hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
+}
+
+function renderMarkerDotplot() {
+  const md = currentData.marker_dotplot;
+  const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
+  const d = md && md.by_res ? md.by_res[resKey] : null;
+  if (!md || !md.genes || !md.genes.length || !d) {
+    document.getElementById('plot').innerHTML =
+      '<div class="no-image">No curated marker genes (EGFR, GFAP, SOX2, PTPRC, …) found in this section\'s gene panel</div>';
+    return;
+  }
+  const genes = md.genes, clusters = d.clusters;
+  const xs = [], ys = [], sizes = [], colors = [], text = [];
+  clusters.forEach((cl, ci) => {
+    genes.forEach((g, gi) => {
+      const frac = d.frac_expr[ci][gi], mean = d.mean_expr[ci][gi];
+      xs.push(g);
+      ys.push(`cluster ${cl}`);
+      sizes.push(4 + frac * 26);
+      colors.push(mean);
+      text.push(`${g}<br>cluster ${cl}<br>mean expr: ${mean.toFixed(2)}<br>% spots expressing: ${(frac * 100).toFixed(0)}%`);
+    });
+  });
+  clearFallback('plot');
+  const dark = {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 10, r: 70, b: 90, l: 90 },
+    xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a', tickangle: -40 },
+    yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
+  };
+  Plotly.react('plot', [{
+    x: xs, y: ys, mode: 'markers', type: 'scattergl',
+    marker: {
+      size: sizes, color: colors, colorscale: 'Reds', showscale: true,
+      colorbar: { title: { text: 'mean expr', font: { size: 9, color: '#8a8a8a' } }, thickness: 10, tickfont: { size: 9, color: '#8a8a8a' } },
+      line: { width: 0.5, color: 'rgba(255,255,255,0.15)' },
+    },
+    text, hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
 }
 
 function render() {
   if (!currentData) return;
   const stage = parseInt(stageSlider.value, 10);
-  resGroup.style.display = stage === 4 ? 'flex' : 'none';
+  resGroup.style.display = stage === 5 ? 'flex' : 'none';
+  clusterViewToggle.style.display = stage === 5 ? 'flex' : 'none';
   captionEl.textContent = CAPTIONS[stage];
   plotLabel.textContent = STAGE_NAMES[stage];
   updateTicks();
@@ -359,34 +632,38 @@ function render() {
     xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
     yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
   };
-  const config = {displayModeBar: false, responsive: true};
+  const config = { displayModeBar: false, responsive: true };
 
-  if (stage === 0 || stage === 1) {
-    const values = stage === 0
-      ? currentData.raw.counts_per_spot
-      : currentData.normalized.counts_per_spot_before_log;
+  if (stage === 0) {
+    clearFallback('plot');
     Plotly.newPlot('plot', [{
-      x: values, type: 'histogram', marker: { color: '#e8e8e8' },
+      x: currentData.raw.counts_per_spot, type: 'histogram', marker: { color: '#e8e8e8' },
     }], {
       ...dark,
       xaxis: { ...dark.xaxis, title: 'Total counts' },
       yaxis: { ...dark.yaxis, title: 'Number of spots' },
     }, config);
 
+  } else if (stage === 1) {
+    renderQcScatter();
+
   } else if (stage === 2) {
-    const hvg = currentData.hvg;
-    const colors = hvg.is_hvg.map(f => f ? '#f2f2f2' : '#3a3a3a');
-    Plotly.newPlot('plot', [{
-      x: hvg.mean, y: hvg.dispersion_norm, mode: 'markers', type: 'scattergl',
-      marker: { color: colors, size: 6, opacity: 0.8 },
-      text: hvg.gene_name, hovertemplate: '%{text}<br>mean=%{x:.2f}<br>dispersion=%{y:.2f}<extra></extra>',
-    }], {
-      ...dark,
-      xaxis: { ...dark.xaxis, title: 'Mean expression', type: 'log' },
-      yaxis: { ...dark.yaxis, title: 'Normalized dispersion' },
-    }, config);
+    // Mirror the raw-colored ST slide here so raw vs normalized sit side by
+    // side for direct comparison.
+    const ti = currentData.tissue_image;
+    const sp = currentData.spatial;
+    if (ti && ti.file && sp && sp.x && sp.x.length > 0) {
+      const text = idxRange(sp.raw_counts.length).map(j => spotText(j));
+      drawTissueContinuous('plot', ti, sp.x, sp.y, sp.raw_counts, text, false);
+    } else {
+      document.getElementById('plot').innerHTML = '<div class="no-image">No tissue image available</div>';
+    }
 
   } else if (stage === 3) {
+    renderHvgScatter('plot');
+
+  } else if (stage === 4) {
+    clearFallback('plot');
     const pca = currentData.pca;
     Plotly.newPlot('plot', [{
       x: pca.pc1, y: pca.pc2, mode: 'markers', type: 'scattergl',
@@ -399,34 +676,49 @@ function render() {
       yaxis: { ...dark.yaxis, title: 'PC2' },
     }, config);
 
-  } else if (stage === 4) {
-    const pca = currentData.pca;
-    const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
-    const clusterLabels = currentData.clusters[resKey];
-    const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
-    const traces = uniqueClusters.map((cl, i) => {
-      const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
-      return {
-        x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
-        mode: 'markers', type: 'scattergl', name: `${cl}`,
-        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 6, opacity: 0.75 },
-        text: idx.map(j => `${pca.spot_id[j]}<br>cluster ${cl}<br>total counts: ${pca.total_counts[j]}`),
-        hovertemplate: '%{text}<extra></extra>',
-      };
-    });
-    Plotly.newPlot('plot', traces, {
-      ...dark,
-      xaxis: { ...dark.xaxis, title: 'PC1' },
-      yaxis: { ...dark.yaxis, title: 'PC2' },
-      showlegend: true,
-      legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0)', title: { text: `${uniqueClusters.length} clusters`, font: { size: 9 } } },
-    }, config);
+  } else if (stage === 5) {
+    if (clusterView === 'dotplot') {
+      renderMarkerDotplot();
+    } else {
+      const pca = currentData.pca;
+      const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
+      const clusterLabels = currentData.clusters[resKey];
+      const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
+      const traces = uniqueClusters.map((cl, i) => {
+        const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
+        return {
+          x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
+          mode: 'markers', type: 'scattergl', name: `${cl}`,
+          marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 6, opacity: 0.75 },
+          text: idx.map(j => `${pca.spot_id[j]}<br>cluster ${cl}<br>total counts: ${pca.total_counts[j]}`),
+          hovertemplate: '%{text}<extra></extra>',
+        };
+      });
+      clearFallback('plot');
+      Plotly.newPlot('plot', traces, {
+        ...dark,
+        xaxis: { ...dark.xaxis, title: 'PC1' },
+        yaxis: { ...dark.yaxis, title: 'PC2' },
+        showlegend: true,
+        legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0)', title: { text: `${uniqueClusters.length} clusters`, font: { size: 9 } } },
+      }, config);
+    }
   }
 }
 
 sectionSelect.addEventListener('change', () => loadSection(sectionSelect.value));
 stageSlider.addEventListener('input', render);
 resSlider.addEventListener('input', render);
+geneInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') queryGene(geneInput.value); });
+geneInput.addEventListener('change', () => queryGene(geneInput.value));
+geneClearBtn.addEventListener('click', clearGeneQuery);
+clusterViewToggle.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  clusterView = btn.dataset.view;
+  clusterViewToggle.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  render();
+});
 
 (async function init() {
   await loadManifest();
