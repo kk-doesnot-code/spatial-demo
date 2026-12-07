@@ -5,101 +5,189 @@
 <title>GBM Visium — pipeline explorer</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <style>
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #111418;
-    color: #e8eaed;
-    margin: 0;
-    padding: 24px;
+  :root {
+    --bg: #000;
+    --panel: #000;
+    --line: #2a2a2a;
+    --line-soft: #1c1c1c;
+    --text: #f2f2f2;
+    --text-dim: #8a8a8a;
+    --text-faint: #5a5a5a;
+    --accent: #e8e8e8;
   }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px 0; }
-  .subtitle { color: #9aa0a6; font-size: 13px; margin-bottom: 20px; }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    align-items: flex-end;
-    background: #1b1f24;
-    border-radius: 10px;
-    padding: 16px 20px;
-    margin-bottom: 16px;
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    overflow: hidden;
   }
-  .control-group { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
-  .control-group.wide { min-width: 360px; flex: 1; }
-  label { font-size: 12px; color: #9aa0a6; text-transform: uppercase; letter-spacing: 0.04em; }
-  select {
-    background: #2a2f36; color: #e8eaed; border: 1px solid #3c4248;
-    border-radius: 6px; padding: 8px 10px; font-size: 14px;
+  .app {
+    display: grid;
+    grid-template-rows: 56px 1fr;
+    height: 100vh;
   }
-  input[type=range] { width: 100%; accent-color: #6fb7ff; }
-  .stage-labels, .res-labels {
-    display: flex; justify-content: space-between; font-size: 11px; color: #9aa0a6;
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
   }
-  .stage-labels span.active, .res-labels span.active { color: #6fb7ff; font-weight: 600; }
-  #plot { background: #1b1f24; border-radius: 10px; padding: 8px; }
+  header .title {
+    font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 500;
+  }
+  header .title strong { color: var(--text); font-weight: 600; }
+  header select {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line); border-radius: 0;
+    padding: 6px 12px; font-size: 13px; font-family: inherit;
+    letter-spacing: 0.02em;
+  }
+  header select:focus { outline: none; border-color: var(--text-dim); }
+
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    min-height: 0;
+  }
+
+  .slides {
+    position: relative;
+    border-right: 1px solid var(--line);
+    background: #000;
+  }
+  .slides iframe {
+    width: 100%; height: 100%; border: 0; display: block;
+  }
+  .slides .label {
+    position: absolute; top: 14px; left: 18px;
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-faint); pointer-events: none;
+  }
+  .slides .fullscreen-link {
+    position: absolute; top: 12px; right: 18px;
+    font-size: 11px; letter-spacing: 0.04em; color: var(--text-dim);
+    text-decoration: none; border: 1px solid var(--line);
+    padding: 5px 10px;
+  }
+  .slides .fullscreen-link:hover { color: var(--text); border-color: var(--text-dim); }
+
+  .right {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-height: 0;
+  }
+
+  .plot-pane {
+    display: flex; flex-direction: column; min-height: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .plot-pane .label {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-faint); padding: 14px 18px 0 18px;
+  }
+  #plot { flex: 1; min-height: 0; }
   .caption {
-    background: #1b1f24; border-radius: 10px; padding: 14px 18px; margin-top: 12px;
-    font-size: 13px; color: #c7cad1; line-height: 1.5;
+    padding: 0 18px 16px 18px;
+    font-size: 12.5px; line-height: 1.55; color: var(--text-dim);
+    border-top: 1px solid var(--line-soft);
+    margin-top: -1px;
+    padding-top: 12px;
   }
-  .finale {
-    margin-top: 16px; display: flex; align-items: center; gap: 12px;
+
+  .controls {
+    padding: 18px;
+    display: flex; flex-direction: column; gap: 18px;
   }
-  .finale a {
-    background: #6fb7ff; color: #0b1116; text-decoration: none; font-weight: 600;
-    padding: 10px 18px; border-radius: 8px; font-size: 14px;
+  .control {
+    display: flex; flex-direction: column; gap: 8px;
   }
-  .finale a:hover { background: #8cc6ff; }
-  .finale .note { font-size: 12px; color: #9aa0a6; }
-  .badge {
-    display: inline-block; background: #2a2f36; border-radius: 999px;
-    padding: 2px 10px; font-size: 11px; color: #9aa0a6; margin-left: 8px;
+  .control .ctl-label {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-faint); display: flex; justify-content: space-between;
   }
+  .control .ctl-label .val { color: var(--text-dim); text-transform: none; letter-spacing: 0; }
+
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 1px;
+    background: var(--line); outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); cursor: pointer; margin-top: -5px;
+    transition: transform 0.1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border-radius: 50%; border: none;
+    background: var(--accent); cursor: pointer;
+  }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--line); }
+
+  .tick-row {
+    display: flex; justify-content: space-between;
+    font-size: 10.5px; color: var(--text-faint);
+  }
+  .tick-row span.active { color: var(--text); }
+
+  #resolution-group { display: none; }
+
+  .stat-line {
+    font-size: 11px; color: var(--text-faint); letter-spacing: 0.02em;
+    border-top: 1px solid var(--line-soft); padding-top: 14px;
+  }
+  .stat-line b { color: var(--text-dim); font-weight: 500; }
 </style>
 </head>
 <body>
 
-<h1>GBM Visium — raw data to clusters, step by step</h1>
-<div class="subtitle">
-  Everything here is precomputed offline — moving the sliders just redraws
-  a different precomputed view, nothing is running live.
-</div>
-
-<div class="controls">
-  <div class="control-group">
-    <label for="section-select">Section</label>
+<div class="app">
+  <header>
+    <div class="title">GBM Visium <strong>— raw data to clusters</strong></div>
     <select id="section-select"></select>
-  </div>
+  </header>
 
-  <div class="control-group wide">
-    <label>Pipeline stage</label>
-    <input type="range" id="stage-slider" min="0" max="4" step="1" value="0">
-    <div class="stage-labels">
-      <span data-stage="0">Raw</span>
-      <span data-stage="1">Normalized</span>
-      <span data-stage="2">HVGs</span>
-      <span data-stage="3">PCA</span>
-      <span data-stage="4">Clustered</span>
+  <div class="main">
+    <div class="slides">
+      <div class="label">ST slide</div>
+      <a class="fullscreen-link" id="fullscreen-link" href="#" target="_blank" rel="noopener">Open full screen ↗</a>
+      <iframe id="slide-frame" src="about:blank"></iframe>
+    </div>
+
+    <div class="right">
+      <div class="plot-pane">
+        <div class="label" id="plot-label">Raw</div>
+        <div id="plot"></div>
+        <div class="caption" id="caption"></div>
+      </div>
+
+      <div class="controls">
+        <div class="control">
+          <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="stage-val">Raw</span></div>
+          <input type="range" id="stage-slider" min="0" max="4" step="1" value="0">
+          <div class="tick-row">
+            <span data-stage="0">Raw</span>
+            <span data-stage="1">Normalized</span>
+            <span data-stage="2">HVGs</span>
+            <span data-stage="3">PCA</span>
+            <span data-stage="4">Clustered</span>
+          </div>
+        </div>
+
+        <div class="control" id="resolution-group">
+          <div class="ctl-label"><span>Leiden resolution</span><span class="val" id="res-val">1.0</span></div>
+          <input type="range" id="res-slider" min="0" max="2" step="1" value="1">
+          <div class="tick-row">
+            <span data-res="0">0.5</span>
+            <span data-res="1">1.0</span>
+            <span data-res="2">1.5</span>
+          </div>
+        </div>
+
+        <div class="stat-line" id="qc-badge"></div>
+      </div>
     </div>
   </div>
-
-  <div class="control-group" id="resolution-group" style="display:none;">
-    <label>Leiden resolution</label>
-    <input type="range" id="res-slider" min="0" max="2" step="1" value="1">
-    <div class="res-labels">
-      <span data-res="0">0.5 (coarse)</span>
-      <span data-res="1">1.0</span>
-      <span data-res="2">1.5 (fine)</span>
-    </div>
-  </div>
-</div>
-
-<div id="plot"></div>
-<div class="caption" id="caption"></div>
-
-<div class="finale">
-  <a id="finale-link" href="#" target="_blank" rel="noopener">See this section on real tissue &rarr;</a>
-  <span class="note">Opens the full interactive spatial viewer for this exact section</span>
-  <span class="badge" id="qc-badge"></span>
 </div>
 
 <script>
@@ -109,7 +197,7 @@ const RES_VALUES = ["0.5", "1.0", "1.5"];
 const CAPTIONS = [
   "Raw per-spot total UMI counts, straight off the sequencer. Spread is mostly technical (how much of each spot's library got sequenced), not biological — this is the problem normalization fixes.",
   "Same metric after normalize_total + log1p. Every spot is now scaled to the same total (10,000) before the log transform — the sequencing-depth differences above are gone.",
-  "Each point is one gene: mean expression vs normalized dispersion. Genes in blue (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from.",
+  "Each point is one gene: mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from.",
   "The HVG-only expression matrix reduced to its first two principal components. One color because nothing has been labeled yet — just checking whether there's structure at all before trying to carve it up.",
   "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. These are this script's own unsupervised clusters, not a published annotation from the paper."
 ];
@@ -123,18 +211,22 @@ const stageSlider = document.getElementById('stage-slider');
 const resGroup = document.getElementById('resolution-group');
 const resSlider = document.getElementById('res-slider');
 const captionEl = document.getElementById('caption');
-const finaleLink = document.getElementById('finale-link');
+const plotLabel = document.getElementById('plot-label');
+const stageVal = document.getElementById('stage-val');
+const resVal = document.getElementById('res-val');
 const qcBadge = document.getElementById('qc-badge');
+const slideFrame = document.getElementById('slide-frame');
+const fullscreenLink = document.getElementById('fullscreen-link');
 
-function updateStageLabels() {
-  document.querySelectorAll('.stage-labels span').forEach(el => {
+function updateTicks() {
+  document.querySelectorAll('[data-stage]').forEach(el => {
     el.classList.toggle('active', el.dataset.stage === stageSlider.value);
   });
-}
-function updateResLabels() {
-  document.querySelectorAll('.res-labels span').forEach(el => {
+  document.querySelectorAll('[data-res]').forEach(el => {
     el.classList.toggle('active', el.dataset.res === resSlider.value);
   });
+  stageVal.textContent = STAGE_NAMES[parseInt(stageSlider.value, 10)];
+  resVal.textContent = RES_VALUES[parseInt(resSlider.value, 10)];
 }
 
 async function loadManifest() {
@@ -146,17 +238,24 @@ async function loadManifest() {
     const linksRes = await fetch('out_site/gbm_links.json');
     linksBySection = await linksRes.json();
   } catch (e) {
-    console.warn('Could not load gbm_links.json (expected once out_site/ is next to this page)', e);
+    console.warn('Could not load gbm_links.json', e);
+  }
+}
+
+function setSlide(label) {
+  const url = linksBySection[label];
+  if (url) {
+    slideFrame.src = url;
+    fullscreenLink.href = url;
   }
 }
 
 async function loadSection(file) {
   const res = await fetch(`dashboard_data/${file}`);
   currentData = await res.json();
-  qcBadge.textContent = `${currentData.n_spots_after_qc} / ${currentData.n_spots_raw} spots passed QC · ${currentData.n_hvgs} HVGs`;
+  qcBadge.innerHTML = `<b>${currentData.n_spots_after_qc}</b> / ${currentData.n_spots_raw} spots passed QC &nbsp;·&nbsp; <b>${currentData.n_hvgs}</b> HVGs`;
   const label = manifest.find(m => m.file === file)?.label;
-  const url = linksBySection[label];
-  finaleLink.href = url || '#';
+  setSlide(label);
   render();
 }
 
@@ -165,72 +264,79 @@ function render() {
   const stage = parseInt(stageSlider.value, 10);
   resGroup.style.display = stage === 4 ? 'flex' : 'none';
   captionEl.textContent = CAPTIONS[stage];
-  updateStageLabels();
-  updateResLabels();
+  plotLabel.textContent = STAGE_NAMES[stage];
+  updateTicks();
 
   const dark = {
-    paper_bgcolor: '#1b1f24', plot_bgcolor: '#1b1f24',
-    font: { color: '#e8eaed' },
-    margin: { t: 30, r: 20, b: 50, l: 50 },
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 10, r: 16, b: 42, l: 46 },
+    xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
+    yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
   };
+  const config = {displayModeBar: false, responsive: true};
 
   if (stage === 0 || stage === 1) {
     const values = stage === 0
       ? currentData.raw.counts_per_spot
       : currentData.normalized.counts_per_spot_before_log;
     Plotly.newPlot('plot', [{
-      x: values, type: 'histogram', marker: { color: '#6fb7ff' },
+      x: values, type: 'histogram', marker: { color: '#e8e8e8' },
     }], {
       ...dark,
-      title: stage === 0 ? 'Raw total counts per spot' : 'Normalized total counts per spot',
-      xaxis: { title: 'Total counts' }, yaxis: { title: 'Number of spots' },
-    }, {displayModeBar: false});
+      xaxis: { ...dark.xaxis, title: 'Total counts' },
+      yaxis: { ...dark.yaxis, title: 'Number of spots' },
+    }, config);
 
   } else if (stage === 2) {
     const hvg = currentData.hvg;
-    const colors = hvg.is_hvg.map(f => f ? '#6fb7ff' : '#4a5057');
+    const colors = hvg.is_hvg.map(f => f ? '#f2f2f2' : '#3a3a3a');
     Plotly.newPlot('plot', [{
       x: hvg.mean, y: hvg.dispersion_norm, mode: 'markers', type: 'scattergl',
-      marker: { color: colors, size: 5, opacity: 0.7 },
+      marker: { color: colors, size: 4, opacity: 0.8 },
       text: hvg.gene_name, hovertemplate: '%{text}<br>mean=%{x:.2f}<br>dispersion=%{y:.2f}<extra></extra>',
     }], {
-      ...dark, title: 'Gene mean vs normalized dispersion (blue = highly variable)',
-      xaxis: { title: 'Mean expression', type: 'log' }, yaxis: { title: 'Normalized dispersion' },
-    }, {displayModeBar: false});
+      ...dark,
+      xaxis: { ...dark.xaxis, title: 'Mean expression', type: 'log' },
+      yaxis: { ...dark.yaxis, title: 'Normalized dispersion' },
+    }, config);
 
   } else if (stage === 3) {
     const pca = currentData.pca;
     Plotly.newPlot('plot', [{
       x: pca.pc1, y: pca.pc2, mode: 'markers', type: 'scattergl',
-      marker: { color: '#6fb7ff', size: 5, opacity: 0.6 },
+      marker: { color: '#e8e8e8', size: 4, opacity: 0.65 },
       text: pca.spot_id.map((id, i) => `${id}<br>total counts: ${pca.total_counts[i]}`),
       hovertemplate: '%{text}<extra></extra>',
     }], {
-      ...dark, title: 'PCA of HVG expression (no labels yet)',
-      xaxis: { title: 'PC1' }, yaxis: { title: 'PC2' },
-    }, {displayModeBar: false});
+      ...dark,
+      xaxis: { ...dark.xaxis, title: 'PC1' },
+      yaxis: { ...dark.yaxis, title: 'PC2' },
+    }, config);
 
   } else if (stage === 4) {
     const pca = currentData.pca;
     const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
     const clusterLabels = currentData.clusters[resKey];
     const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
-    const palette = ['#6fb7ff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#90a4ae','#aed581','#9575cd','#4db6ac','#ffb74d','#e57373','#7986cb','#dce775','#4fc3f7','#f06292'];
+    const palette = ['#e8e8e8','#8a8a8a','#4a9eff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#aed581','#9575cd','#4db6ac','#ffb74d','#7986cb','#dce775','#4fc3f7'];
     const traces = uniqueClusters.map((cl, i) => {
       const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
       return {
         x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
-        mode: 'markers', type: 'scattergl', name: `Cluster ${cl}`,
-        marker: { color: palette[i % palette.length], size: 5, opacity: 0.7 },
+        mode: 'markers', type: 'scattergl', name: `${cl}`,
+        marker: { color: palette[i % palette.length], size: 4, opacity: 0.75 },
         text: idx.map(j => `${pca.spot_id[j]}<br>cluster ${cl}<br>total counts: ${pca.total_counts[j]}`),
         hovertemplate: '%{text}<extra></extra>',
       };
     });
     Plotly.newPlot('plot', traces, {
-      ...dark, title: `Leiden clusters (resolution ${resKey}) — ${uniqueClusters.length} cluster${uniqueClusters.length === 1 ? '' : 's'}`,
-      xaxis: { title: 'PC1' }, yaxis: { title: 'PC2' }, showlegend: true,
-      legend: { font: { size: 10 } },
-    }, {displayModeBar: false});
+      ...dark,
+      xaxis: { ...dark.xaxis, title: 'PC1' },
+      yaxis: { ...dark.yaxis, title: 'PC2' },
+      showlegend: true,
+      legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0)', title: { text: `${uniqueClusters.length} clusters`, font: { size: 9 } } },
+    }, config);
   }
 }
 
