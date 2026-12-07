@@ -185,6 +185,28 @@
   }
   .tick-row span.active { color: var(--text); }
 
+  .stage-buttons {
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .stage-buttons button {
+    display: flex; align-items: center; gap: 9px;
+    background: transparent; border: 1px solid var(--line);
+    color: var(--text-dim); font-family: inherit;
+    font-size: 12px; letter-spacing: 0.02em;
+    padding: 9px 12px; border-radius: 3px; text-align: left; cursor: pointer;
+    transition: border-color 0.12s, color 0.12s, background 0.12s;
+  }
+  .stage-buttons button .num {
+    font-size: 10px; color: var(--text-faint); border: 1px solid var(--line);
+    border-radius: 50%; width: 16px; height: 16px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage-buttons button:hover { border-color: var(--text-dim); color: var(--text); }
+  .stage-buttons button.active {
+    border-color: var(--accent); color: var(--text); background: rgba(255,255,255,0.04);
+  }
+  .stage-buttons button.active .num { border-color: var(--accent); color: var(--accent); }
+
   #resolution-group { display: none; }
 
   .stat-line {
@@ -219,15 +241,14 @@
     <div class="right">
       <div class="controls">
         <div class="control">
-          <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="stage-val">Raw</span></div>
-          <input type="range" id="stage-slider" min="0" max="5" step="1" value="0">
-          <div class="tick-row">
-            <span data-stage="0">Raw</span>
-            <span data-stage="1">QC</span>
-            <span data-stage="2">Normalized</span>
-            <span data-stage="3">HVGs</span>
-            <span data-stage="4">PCA</span>
-            <span data-stage="5">Clustered</span>
+          <div class="ctl-label"><span>Pipeline stage</span></div>
+          <div class="stage-buttons" id="stage-buttons">
+            <button data-stage="0"><span class="num">1</span>Raw</button>
+            <button data-stage="1"><span class="num">2</span>QC</button>
+            <button data-stage="2"><span class="num">3</span>Normalized</button>
+            <button data-stage="3"><span class="num">4</span>HVGs</button>
+            <button data-stage="4"><span class="num">5</span>PCA</button>
+            <button data-stage="5"><span class="num">6</span>Clustered</button>
           </div>
         </div>
 
@@ -288,15 +309,14 @@
     <div class="right">
       <div class="controls">
         <div class="control">
-          <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="mf-stage-val">Raw</span></div>
-          <input type="range" id="mf-stage-slider" min="0" max="5" step="1" value="0">
-          <div class="tick-row">
-            <span data-stage="0">Raw</span>
-            <span data-stage="1">QC</span>
-            <span data-stage="2">Normalized</span>
-            <span data-stage="3">HVGs</span>
-            <span data-stage="4">PCA</span>
-            <span data-stage="5">Clustered</span>
+          <div class="ctl-label"><span>Pipeline stage</span></div>
+          <div class="stage-buttons" id="mf-stage-buttons">
+            <button data-stage="0"><span class="num">1</span>Raw</button>
+            <button data-stage="1"><span class="num">2</span>QC</button>
+            <button data-stage="2"><span class="num">3</span>Normalized</button>
+            <button data-stage="3"><span class="num">4</span>HVGs</button>
+            <button data-stage="4"><span class="num">5</span>PCA</button>
+            <button data-stage="5"><span class="num">6</span>Clustered</button>
           </div>
         </div>
 
@@ -350,12 +370,12 @@ let activeGeneQuery = null;
 let clusterView = 'pca';
 
 const sectionSelect = document.getElementById('section-select');
-const stageSlider = document.getElementById('stage-slider');
+const stageSlider = { value: '0' };
+const stageButtons = document.getElementById('stage-buttons');
 const resGroup = document.getElementById('resolution-group');
 const resSlider = document.getElementById('res-slider');
 const captionEl = document.getElementById('caption');
 const plotLabel = document.getElementById('plot-label');
-const stageVal = document.getElementById('stage-val');
 const resVal = document.getElementById('res-val');
 const qcBadge = document.getElementById('qc-badge');
 const slideSubtitle = document.getElementById('slide-subtitle');
@@ -373,7 +393,6 @@ function updateTicks() {
   document.querySelectorAll('#gbm-app [data-res]').forEach(el => {
     el.classList.toggle('active', el.dataset.res === resSlider.value);
   });
-  stageVal.textContent = STAGE_NAMES[parseInt(stageSlider.value, 10)];
   resVal.textContent = RES_VALUES[parseInt(resSlider.value, 10)];
 }
 
@@ -788,7 +807,12 @@ function render() {
 }
 
 sectionSelect.addEventListener('change', () => loadSection(sectionSelect.value));
-stageSlider.addEventListener('input', render);
+stageButtons.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-stage]');
+  if (!btn) return;
+  stageSlider.value = btn.dataset.stage;
+  render();
+});
 resSlider.addEventListener('input', render);
 geneInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') queryGene(geneInput.value); });
 geneInput.addEventListener('change', () => queryGene(geneInput.value));
@@ -828,12 +852,12 @@ let mf_activeGeneQuery = null;
 let mf_clusterView = 'cluster';
 
 const mf_sectionSelect = document.getElementById('mf-section-select');
-const mf_stageSlider = document.getElementById('mf-stage-slider');
+const mf_stageSlider = { value: '0' };
+const mf_stageButtons = document.getElementById('mf-stage-buttons');
 const mf_resGroup = document.getElementById('mf-resolution-group');
 const mf_resSlider = document.getElementById('mf-res-slider');
 const mf_captionEl = document.getElementById('mf-caption');
 const mf_plotLabel = document.getElementById('mf-plot-label');
-const mf_stageVal = document.getElementById('mf-stage-val');
 const mf_resVal = document.getElementById('mf-res-val');
 const mf_qcBadge = document.getElementById('mf-qc-badge');
 const mf_slideSubtitle = document.getElementById('mf-slide-subtitle');
@@ -851,7 +875,6 @@ function mf_updateTicks() {
   document.querySelectorAll('#mf-app [data-res]').forEach(el => {
     el.classList.toggle('active', el.dataset.res === mf_resSlider.value);
   });
-  mf_stageVal.textContent = MF_STAGE_NAMES[parseInt(mf_stageSlider.value, 10)];
   mf_resVal.textContent = RES_VALUES[parseInt(mf_resSlider.value, 10)];
 }
 
@@ -1202,7 +1225,12 @@ function mf_render() {
 }
 
 mf_sectionSelect.addEventListener('change', () => mf_loadSection(mf_sectionSelect.value));
-mf_stageSlider.addEventListener('input', mf_render);
+mf_stageButtons.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-stage]');
+  if (!btn) return;
+  mf_stageSlider.value = btn.dataset.stage;
+  mf_render();
+});
 mf_resSlider.addEventListener('input', mf_render);
 mf_geneInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') mf_queryGene(mf_geneInput.value); });
 mf_geneInput.addEventListener('change', () => mf_queryGene(mf_geneInput.value));
