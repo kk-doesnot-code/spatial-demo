@@ -28,7 +28,7 @@
     height: 100vh;
   }
   header {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center;
     padding: 0 24px;
     border-bottom: 1px solid var(--line);
   }
@@ -37,17 +37,26 @@
     color: var(--text-dim); font-weight: 500;
   }
   header .title strong { color: var(--text); font-weight: 600; }
+  header .patient-meta {
+    font-size: 11.5px; color: var(--text-dim); letter-spacing: 0.02em;
+    margin-left: 28px;
+  }
+  header .patient-meta b { color: var(--text); font-weight: 500; }
   header select {
     background: transparent; color: var(--text);
     border: 1px solid var(--line); border-radius: 0;
     padding: 6px 12px; font-size: 13px; font-family: inherit;
     letter-spacing: 0.02em;
+    margin-left: auto;
   }
   header select:focus { outline: none; border-color: var(--text-dim); }
+  header select option {
+    background-color: #111; color: #f2f2f2;
+  }
 
   .main {
     display: grid;
-    grid-template-columns: 1fr 420px;
+    grid-template-columns: 1fr 1fr;
     min-height: 0;
   }
 
@@ -73,13 +82,13 @@
 
   .right {
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: auto 1fr;
     min-height: 0;
   }
 
   .plot-pane {
     display: flex; flex-direction: column; min-height: 0;
-    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
   }
   .plot-pane .label {
     font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
@@ -143,6 +152,7 @@
 <div class="app">
   <header>
     <div class="title">GBM Visium <strong>— raw data to clusters</strong></div>
+    <div class="patient-meta" id="patient-meta"></div>
     <select id="section-select"></select>
   </header>
 
@@ -154,12 +164,6 @@
     </div>
 
     <div class="right">
-      <div class="plot-pane">
-        <div class="label" id="plot-label">Raw</div>
-        <div id="plot"></div>
-        <div class="caption" id="caption"></div>
-      </div>
-
       <div class="controls">
         <div class="control">
           <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="stage-val">Raw</span></div>
@@ -185,6 +189,12 @@
 
         <div class="stat-line" id="qc-badge"></div>
       </div>
+
+      <div class="plot-pane">
+        <div class="label" id="plot-label">Raw</div>
+        <div id="plot"></div>
+        <div class="caption" id="caption"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -202,6 +212,7 @@ const CAPTIONS = [
 ];
 
 const CLUSTER_PALETTE = ['#e8e8e8','#8a8a8a','#4a9eff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#aed581','#9575cd','#4db6ac','#ffb74d','#7986cb','#dce775','#4fc3f7'];
+const idxRange = (n) => Array.from({length: n}, (_, i) => i);
 
 let manifest = [];
 let currentData = null;
@@ -216,6 +227,7 @@ const stageVal = document.getElementById('stage-val');
 const resVal = document.getElementById('res-val');
 const qcBadge = document.getElementById('qc-badge');
 const slideSubtitle = document.getElementById('slide-subtitle');
+const patientMeta = document.getElementById('patient-meta');
 
 function updateTicks() {
   document.querySelectorAll('[data-stage]').forEach(el => {
@@ -238,6 +250,12 @@ async function loadSection(file) {
   const res = await fetch(`dashboard_data/${file}`);
   currentData = await res.json();
   qcBadge.innerHTML = `<b>${currentData.n_spots_after_qc}</b> / ${currentData.n_spots_raw} spots passed QC &nbsp;·&nbsp; <b>${currentData.n_hvgs}</b> HVGs`;
+
+  const m = currentData.metadata;
+  patientMeta.innerHTML = (m && m.age)
+    ? `<b>${m.age}${m.sex}</b> &nbsp;·&nbsp; Grade ${m.grade} IDH-${m.idh} &nbsp;·&nbsp; ${m.location} &nbsp;·&nbsp; MGMT: ${m.mgmt}`
+    : '';
+
   render();
 }
 
@@ -271,6 +289,11 @@ function renderSlide() {
   };
   const config = { displayModeBar: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'] };
 
+  const spotText = (j, extra) =>
+    `${sp.spot_id[j]}<br>raw counts: ${Math.round(sp.raw_counts[j])}` +
+    (sp.normalized_counts ? `<br>normalized counts: ${sp.normalized_counts[j].toFixed(1)}` : '') +
+    (extra ? `<br>${extra}` : '');
+
   let traces, subtitle;
   if (stage === 4) {
     const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
@@ -281,20 +304,31 @@ function renderSlide() {
       return {
         x: idx.map(j => sp.x[j]), y: idx.map(j => yFlipped[j]),
         mode: 'markers', type: 'scattergl', name: `${cl}`,
-        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 5, opacity: 0.85 },
-        hovertemplate: `cluster ${cl}<extra></extra>`,
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 8, opacity: 0.9,
+                  line: { width: 0.5, color: 'rgba(0,0,0,0.4)' } },
+        text: idx.map(j => spotText(j, `cluster ${cl}`)),
+        hovertemplate: '%{text}<extra></extra>',
       };
     });
     subtitle = `Colored by Leiden cluster (resolution ${resKey})`;
   } else {
-    const values = stage === 0 ? sp.raw_counts : currentData.normalized.counts_per_spot_before_log;
+    const values = stage === 0 ? sp.raw_counts : (sp.normalized_counts || currentData.normalized.counts_per_spot_before_log);
+    const vmin = Math.min(...values), vmax = Math.max(...values);
+    // Normalized-stage values collapse to ~constant (that's the point) -- a
+    // zero-width color range makes Plotly's gradient degenerate, which is
+    // what was rendering as a blank/white panel. Pad it so there's always a
+    // real range to interpolate across.
+    const pad = (vmax - vmin) < 1e-6 ? Math.max(Math.abs(vmax) * 1e-4, 0.5) : 0;
     traces = [{
       x: sp.x, y: yFlipped, mode: 'markers', type: 'scattergl',
       marker: {
-        color: values, colorscale: 'Viridis', size: 5, opacity: 0.85,
+        color: values, colorscale: 'Viridis', size: 8, opacity: 0.9,
+        cmin: vmin - pad, cmax: vmax + pad,
+        line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
         showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
       },
-      hovertemplate: 'counts=%{marker.color:.0f}<extra></extra>',
+      text: idxRange(values.length).map(j => spotText(j)),
+      hovertemplate: '%{text}<extra></extra>',
     }];
     subtitle = stage === 0
       ? 'Colored by raw total counts'
@@ -344,7 +378,7 @@ function render() {
     const colors = hvg.is_hvg.map(f => f ? '#f2f2f2' : '#3a3a3a');
     Plotly.newPlot('plot', [{
       x: hvg.mean, y: hvg.dispersion_norm, mode: 'markers', type: 'scattergl',
-      marker: { color: colors, size: 4, opacity: 0.8 },
+      marker: { color: colors, size: 6, opacity: 0.8 },
       text: hvg.gene_name, hovertemplate: '%{text}<br>mean=%{x:.2f}<br>dispersion=%{y:.2f}<extra></extra>',
     }], {
       ...dark,
@@ -356,7 +390,7 @@ function render() {
     const pca = currentData.pca;
     Plotly.newPlot('plot', [{
       x: pca.pc1, y: pca.pc2, mode: 'markers', type: 'scattergl',
-      marker: { color: '#e8e8e8', size: 4, opacity: 0.65 },
+      marker: { color: '#e8e8e8', size: 6, opacity: 0.65 },
       text: pca.spot_id.map((id, i) => `${id}<br>total counts: ${pca.total_counts[i]}`),
       hovertemplate: '%{text}<extra></extra>',
     }], {
@@ -375,7 +409,7 @@ function render() {
       return {
         x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
         mode: 'markers', type: 'scattergl', name: `${cl}`,
-        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 4, opacity: 0.75 },
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 6, opacity: 0.75 },
         text: idx.map(j => `${pca.spot_id[j]}<br>cluster ${cl}<br>total counts: ${pca.total_counts[j]}`),
         hovertemplate: '%{text}<extra></extra>',
       };
