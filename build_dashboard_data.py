@@ -143,13 +143,25 @@ def process_section(label, path, out_dir="dashboard_data"):
     sc.pp.filter_cells(a, min_genes=MIN_GENES_PER_SPOT)
     sc.pp.filter_genes(a, min_cells=MIN_SPOTS_PER_GENE)
 
-    # --- Normalized stage: same metric after normalize_total + log1p ---
+    # --- Normalized stage ---
+    # normalize_total(target_sum=1e4) rescales EVERY spot's total to exactly
+    # 1e4 by definition -- so summing counts per spot right after this step
+    # is tautologically flat (up to float rounding) and isn't showing
+    # anything biological, just confirming the rescale happened. The
+    # pre-log sum is kept below only as a diagnostic, not for display.
     sc.pp.normalize_total(a, target_sum=1e4)
     normalized_counts_per_spot_pre_log = np.asarray(a.X.sum(axis=1)).flatten()
     sc.pp.log1p(a)
     # `a` is now log1p-normalized, post-QC-filtered spots x post-gene-filter
     # genes -- this is the matrix the gene-query panel and marker dotplot
     # pull their expression values from.
+    #
+    # The per-spot sum AFTER log1p is NOT constant (log1p is nonlinear, so
+    # the sum of logs depends on how counts are distributed across genes,
+    # not just their total) -- this is the metric that actually shows
+    # spot-to-spot variation once the sequencing-depth confound is gone,
+    # so it's what the "Normalized" stage should display spatially.
+    normalized_counts_per_spot_post_log = np.asarray(a.X.sum(axis=1)).flatten()
 
     # --- HVG stage: mean vs variance per gene, HVG flag ---
     sc.pp.highly_variable_genes(a, n_top_genes=min(N_HVGS, a.n_vars))
@@ -226,7 +238,7 @@ def process_section(label, path, out_dir="dashboard_data"):
         spatial_y = to_list(spatial_px[:, 1])
     else:
         spatial_x, spatial_y = [], []
-    normalized_counts_aligned = normalized_counts_per_spot_pre_log  # already 1:1 with spot_ids
+    normalized_counts_aligned = normalized_counts_per_spot_post_log  # already 1:1 with spot_ids
 
     result = {
         "label": label,

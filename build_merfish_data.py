@@ -89,6 +89,79 @@ CURATED_MARKERS = [
     "SOX2", "PAX6", "EOMES", "DLX2", "DLX6", "GAD1", "GAD2", "CLDN5",
 ]
 
+# Per-experiment metadata from the paper's own sample table (supplementary
+# experiment list) -- keyed by the same label sample_label() derives from
+# each zip's filename, so it lines up automatically with whichever of these
+# samples you actually have zips for. Included in full (not just your 5
+# samples) so this keeps working if you add more zips later.
+# area codes: PFC = prefrontal cortex, PMC/M1 = premotor/primary motor,
+# Par = parietal, Temp = temporal, Occi = occipital.
+AREA_NAMES = {
+    "PFC": "Prefrontal cortex", "PMC/M1": "Premotor / M1", "Par": "Parietal",
+    "Temp": "Temporal", "Occi": "Occipital",
+}
+_INITIAL_INTEGRATED = [
+    ("UMB1367-P1", "15", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1_UMB1367/0.5.2/P1_UMB1367-scRNAseq-config.json"),
+    ("UMB1367-O1", "15", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1_UMB1367/0.5.2/O1_UMB1367-scRNAseq-config.json"),
+    ("UMB1117-F1a", "15", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F1a_UMB1117/0.5.2/F1a_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-F1b", "15", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F1b_UMB1117/0.5.2/F1b_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-F2a", "15", "PMC/M1", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2a_UMB1117/0.5.2/F2a_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-F2b", "15", "PMC/M1", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2b_UMB1117/0.5.2/F2b_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-P1", "15", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1_UMB1117/0.5.2/P1_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-T1", "15", "Temp", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_T1_UMB1117/0.5.2/T1_UMB1117-scRNAseq-config.json"),
+    ("UMB1117-O1", "15", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1_UMB1117/0.5.2/O1_UMB1117-scRNAseq-config.json"),
+    ("FB080-F1", "20", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F1_FB080/0.5.2/F1_FB080-scRNAseq-config.json"),
+    ("FB080-F2a", "20", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2a_FB080/0.5.2/F2a_FB080-scRNAseq-config.json"),
+    ("FB080-F2b", "20", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2b_FB080/0.5.2/F2b_FB080-scRNAseq-config.json"),
+    ("FB080-P1b", "20", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1b_FB080/0.5.2/P1b_FB080-scRNAseq-config.json"),
+    ("FB080-P1a", "20", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1a_FB080/0.5.2/P1a_FB080-scRNAseq-config.json"),
+    ("FB080-P2", "20", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P2_FB080/0.5.2/P2_FB080-scRNAseq-config.json"),
+    ("FB080-T1", "20", "Temp", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_T1_FB080/0.5.2/T1_FB080-scRNAseq-config.json"),
+    ("FB080-O1a", "20", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA18_FB080/0.5.2/BA18_FB080-scRNAseq-config.json"),
+    ("FB080-O1b", "20", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1b_FB080/0.5.2/O1b_FB080-scRNAseq-config.json"),
+    ("FB080-O1c", "20", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1c_FB080/0.5.2/O1c_FB080-scRNAseq-config.json"),
+    ("FB080-O1d", "20", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1d_FB080/0.5.2/O1d_FB080-scRNAseq-config.json"),
+    ("FB121-F1", "20", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F1_FB121/0.5.2/F1_FB121-scRNAseq-config.json"),
+    ("FB121-F2", "20", "PMC/M1", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2_FB121/0.5.2/F2_FB121-scRNAseq-config.json"),
+    ("FB121-P1", "20", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1_FB121/0.5.2/P1_FB121-scRNAseq-config.json"),
+    ("FB121-T1", "20", "Temp", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_T1_FB121/0.5.2/T1_FB121-scRNAseq-config.json"),
+    ("FB121-P2", "20", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P2_FB121/0.5.2/P2_FB121-scRNAseq-config.json"),
+    ("FB121-O1", "20", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1_FB121/0.5.2/O1_FB121-scRNAseq-config.json"),
+    ("FB123-F1", "22", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F1_FB123/0.5.2/F1_FB123-scRNAseq-config.json"),
+    ("FB123-F2", "22", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F2_FB123/0.5.2/F2_FB123-scRNAseq-config.json"),
+    ("FB123-F3", "22", "PMC/M1", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_F3_FB123/0.5.2/F3_FB123-scRNAseq-config.json"),
+    ("FB123-P1", "22", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_P1_FB123/0.5.2/P1_FB123-scRNAseq-config.json"),
+    ("FB123-O1", "22", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O1_FB123/0.5.2/O1_FB123-scRNAseq-config.json"),
+    ("FB123-O2", "22", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_O2_FB123/0.5.2/O2_FB123-scRNAseq-config.json"),
+    ("UMB5900-BA9", "34", "PFC", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA9_UMB5900/0.5.2/BA9_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA4", "34", "PMC/M1", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA4_UMB5900/0.5.2/BA4_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA123", "34", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA123_UMB5900/0.5.2/BA123_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA40a", "34", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA40a_UMB5900/0.5.2/BA40a_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA40b", "34", "Par", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA40b_UMB5900/0.5.2/BA40b_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA22", "34", "Temp", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA22_UMB5900/0.5.2/BA22_UMB5900-scRNAseq-config.json"),
+    ("UMB5900-BA18", "34", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_BA18_UMB5900/0.5.2/BA18_UMB5900-scRNAseq-config.json"),
+]
+_ADDITIONAL_SEPARATE = [
+    ("UMB5900-BA17", "34", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_gw34_umb5900_ba17/0.5.2/gw34_umb5900_ba17-scRNAseq-config.json"),
+    ("UMB1759-O1", "18", "Occi", 960, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_umb1759_clusters/0.5.2/umb1759_clusters-scRNAseq-config.json"),
+    ("UMB1031-O1", "20", "Occi", 960, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_umb1031_clusters/0.5.2/umb1031_clusters-scRNAseq-config.json"),
+    ("UMB1932-O1", "21", "Occi", 960, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_umb1932_clusters/0.5.2/umb1932_clusters-scRNAseq-config.json"),
+    ("UMB5958-BA17", "adult, 22y", "Occi", 300, "https://webatlas.cog.sanger.ac.uk/dev/index.html?theme=dark&config=https://d2ld5074gc8rfz.cloudfront.net/Merfish_umb5958_clusters/0.5.2/umb5958_clusters-scRNAseq-config.json"),
+]
+MERFISH_METADATA = {
+    label: {
+        "gestational_week": gw,
+        "area": area,
+        "area_full": AREA_NAMES.get(area, area),
+        "gene_panel_paper": n_genes,
+        "analysis_group": group,
+        "source_url": url,
+    }
+    for group, rows in (("initial integrated analysis", _INITIAL_INTEGRATED),
+                        ("additional, clustered separately", _ADDITIONAL_SEPARATE))
+    for label, gw, area, n_genes, url in rows
+}
+
 RES_LIST = [("0.5", 0.5), ("1.0", 1.0), ("1.5", 1.5)]
 
 CELLTYPE_COL_CANDIDATES = [
@@ -337,7 +410,11 @@ def process_sample(zip_path: Path):
             genes_payload["genes"][g] = dense_X[:, gi].round(2).tolist()
 
         result = {
-            "metadata": {"sample": name, "n_genes_panel": int(a.n_vars)},
+            "metadata": {
+                "sample": name,
+                "n_genes_panel": int(a.n_vars),  # genes actually present in this zip's data
+                **MERFISH_METADATA.get(name, {}),  # gestational_week/area/analysis_group etc. from the paper's sample table, if known
+            },
             "n_cells_raw": int(n_cells_raw),
             "n_cells_after_qc": int(n_cells_after_qc),
             "n_hvgs": int(hvg_mask.sum()),

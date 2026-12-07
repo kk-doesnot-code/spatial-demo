@@ -50,6 +50,7 @@
   header .patient-meta {
     font-size: 11.5px; color: var(--text-dim); letter-spacing: 0.02em;
     margin-left: 28px;
+    flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   header .patient-meta b { color: var(--text); font-weight: 500; }
   header select {
@@ -355,7 +356,7 @@ const RES_VALUES = ["0.5", "1.0", "1.5"];
 const CAPTIONS = [
   "Raw per-spot total UMI counts, straight off the sequencer. Spread is mostly technical (how much of each spot's library got sequenced), not biological — this is the problem normalization fixes.",
   "Every raw spot, scored for quality before anything is normalized or clustered. Left: genes detected per spot spatially, dim/small markers = spots that fail the filter. Right: total counts vs genes detected, colored by % mitochondrial reads — a joint view of which spots are low-quality vs. just biologically sparse.",
-  "Same metric after normalize_total + log1p, shown on the left; the original raw-count coloring is mirrored on the right so the two sit side by side. Every spot is now scaled to the same total (10,000) before the log transform — the sequencing-depth differences on the right are gone on the left.",
+  "Left: each spot's summed expression after normalize_total + log1p. Right: the original raw-count coloring, mirrored for comparison. normalize_total forces every spot's total to exactly 10,000 before the log step, so plotting that pre-log total would be flat by definition — not shown here. What's plotted on the left is the sum AFTER log1p, which still varies: log1p is nonlinear, so its result depends on how counts are spread across genes, not just their total. That remaining variation is biological, not a depth artifact.",
   "Right: each point is one gene, mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from. Left: the tissue, colored by each spot's summed expression across just that HVG set.",
   "The HVG-only expression matrix reduced to its first two principal components. One color because nothing has been labeled yet — just checking whether there's structure at all before trying to carve it up.",
   "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. Switch to \"Markers\" to see curated marker-gene expression summarized per cluster instead. These are this script's own unsupervised clusters, not a published annotation from the paper."
@@ -626,7 +627,7 @@ function renderSlide() {
     drawTissueContinuous('slide-plot', ti, sp.x, sp.y, values, text, false);
     slideSubtitle.textContent = stage === 0
       ? 'Colored by raw total counts'
-      : 'Colored by normalized total counts — note how uniform this looks now';
+      : 'Colored by total expression after normalize_total + log1p (depth-normalized, still biologically variable)';
   }
 }
 
@@ -910,7 +911,18 @@ async function mf_loadSection(file) {
   mf_setGeneStatus('', false);
 
   mf_qcBadge.innerHTML = `<b>${mf_currentData.n_cells_after_qc}</b> / ${mf_currentData.n_cells_raw} cells passed QC &nbsp;·&nbsp; <b>${mf_currentData.n_hvgs}</b> HVGs &nbsp;·&nbsp; ${mf_currentData.metadata.n_genes_panel}-gene panel`;
-  mf_sampleMeta.innerHTML = `<b>${mf_currentData.metadata.sample}</b>`;
+  {
+    const m = mf_currentData.metadata;
+    const gw = m.gestational_week
+      ? (/^\d+$/.test(String(m.gestational_week)) ? `GW${m.gestational_week}` : m.gestational_week)
+      : null;
+    const area = m.area_full || null;
+    const panel = m.gene_panel_paper ? `${m.gene_panel_paper}-gene panel (paper)` : null;
+    const group = m.analysis_group || null;
+    const parts = [`<b>${m.sample}</b>`, gw, area, panel, group].filter(Boolean);
+    mf_sampleMeta.innerHTML = parts.join(' &nbsp;·&nbsp; ') +
+      (m.source_url ? ` &nbsp;·&nbsp; <a href="${m.source_url}" target="_blank" rel="noopener" style="color:inherit; opacity:0.75;">original atlas &#8599;</a>` : '');
+  }
 
   const hasCellType = !!(mf_currentData.cell_type && mf_currentData.cell_type.labels);
   mf_clusterViewToggle.querySelector('[data-view="celltype"]').style.display = hasCellType ? '' : 'none';
