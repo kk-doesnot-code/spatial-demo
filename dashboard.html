@@ -257,7 +257,7 @@ const CAPTIONS = [
   "Raw per-spot total UMI counts, straight off the sequencer. Spread is mostly technical (how much of each spot's library got sequenced), not biological — this is the problem normalization fixes.",
   "Every raw spot, scored for quality before anything is normalized or clustered. Left: genes detected per spot spatially, dim/small markers = spots that fail the filter. Right: total counts vs genes detected, colored by % mitochondrial reads — a joint view of which spots are low-quality vs. just biologically sparse.",
   "Same metric after normalize_total + log1p, shown on the left; the original raw-count coloring is mirrored on the right so the two sit side by side. Every spot is now scaled to the same total (10,000) before the log transform — the sequencing-depth differences on the right are gone on the left.",
-  "Each point is one gene: mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from. Shown on both sides since this is a gene-level view, not a spatial one.",
+  "Right: each point is one gene, mean expression vs normalized dispersion. Genes in white (the top ~2000 by dispersion) are kept as 'highly variable' — these carry most of the biological signal and are what everything downstream is computed from. Left: the tissue, colored by each spot's summed expression across just that HVG set.",
   "The HVG-only expression matrix reduced to its first two principal components. One color because nothing has been labeled yet — just checking whether there's structure at all before trying to carve it up.",
   "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. Switch to \"Markers\" to see curated marker-gene expression summarized per cluster instead. These are this script's own unsupervised clusters, not a published annotation from the paper."
 ];
@@ -490,10 +490,12 @@ function renderSlide() {
     slideSubtitle.textContent = `Colored by genes detected — dim/small = failed QC (< ${qc.min_genes_threshold} genes)`;
 
   } else if (stage === 3) {
-    // HVGs: not a spatial quantity, so mirror the same gene-level scatter
-    // shown on the right, with non-HVG genes dimmed.
-    renderHvgScatter('slide-plot');
-    slideSubtitle.textContent = 'Mirrored from the right panel — mean expression vs normalized dispersion, one point per gene';
+    // HVGs: color the tissue by a per-spot HVG score (summed log-normalized
+    // expression across just the highly-variable genes) so the tissue image
+    // stays visible, rather than swapping it out for the gene-level scatter.
+    const text = idxRange(sp.hvg_score.length).map(j => spotText(j, `HVG score: ${sp.hvg_score[j].toFixed(1)}`));
+    drawTissueContinuous('slide-plot', ti, sp.x, sp.y, sp.hvg_score, text, false);
+    slideSubtitle.textContent = `Colored by HVG score — summed expression across the ${currentData.n_hvgs} highly variable genes`;
 
   } else if (stage === 5) {
     const resKey = RES_VALUES[parseInt(resSlider.value, 10)];

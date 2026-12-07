@@ -246,6 +246,11 @@ def process_section(label, path, out_dir="dashboard_data"):
             "y": spatial_y,
             "raw_counts": to_list(raw_counts_aligned),
             "normalized_counts": to_list(normalized_counts_aligned),
+            # Per-spot HVG score: summed log1p-normalized expression across
+            # just the highly-variable genes -- lets the ST slide show HVG
+            # selection spatially (as a per-spot color) instead of swapping
+            # the tissue image out for the gene-level scatter.
+            "hvg_score": to_list(total_counts_post_qc),
         },
         "qc": qc_dict,
         "raw": {
