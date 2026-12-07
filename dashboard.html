@@ -17,16 +17,26 @@
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
+    margin: 0; padding: 0; min-height: 100%;
     background: var(--bg); color: var(--text);
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    overflow: hidden;
   }
   .app {
     display: grid;
     grid-template-rows: 56px 1fr;
     height: 100vh;
   }
+  .scroll-divider {
+    display: flex; align-items: center; gap: 14px;
+    padding: 22px 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    background: #050505;
+  }
+  .scroll-divider .arrow { color: var(--text-faint); font-size: 16px; }
+  .scroll-divider .divider-title {
+    font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim);
+  }
+  .scroll-divider .divider-title strong { color: var(--text); font-weight: 600; }
+  .scroll-divider .divider-sub { font-size: 11.5px; color: var(--text-faint); margin-left: auto; }
   header {
     display: flex; align-items: center;
     padding: 0 24px;
@@ -186,7 +196,7 @@
 </head>
 <body>
 
-<div class="app">
+<div class="app" id="gbm-app">
   <header>
     <div class="title">GBM Visium <strong>— raw data to clusters</strong></div>
     <div class="patient-meta" id="patient-meta"></div>
@@ -249,6 +259,75 @@
   </div>
 </div>
 
+<div class="scroll-divider">
+  <span class="arrow">&#8595;</span>
+  <span class="divider-title">Scroll for <strong>MERFISH</strong> — human fetal cortex (single-cell spatial)</span>
+  <span class="divider-sub">Qian, Coleman, Jiang et al., <i>Nature</i> 644, 153–163 (2025)</span>
+</div>
+
+<div class="app" id="mf-app">
+  <header>
+    <div class="title">MERFISH <strong>— fetal cortex, single-cell spatial</strong></div>
+    <div class="patient-meta" id="mf-sample-meta"></div>
+    <select id="mf-section-select"></select>
+  </header>
+
+  <div class="main">
+    <div class="slides">
+      <div class="gene-query">
+        <input type="text" id="mf-gene-input" list="mf-gene-list" placeholder="Query a gene (e.g. NPY)…" autocomplete="off">
+        <datalist id="mf-gene-list"></datalist>
+        <button id="mf-gene-clear" title="Clear gene query">×</button>
+      </div>
+      <div class="gene-status" id="mf-gene-status"></div>
+      <div class="label">Cell map</div>
+      <div class="subtitle" id="mf-slide-subtitle"></div>
+      <div id="mf-slide-plot"></div>
+    </div>
+
+    <div class="right">
+      <div class="controls">
+        <div class="control">
+          <div class="ctl-label"><span>Pipeline stage</span><span class="val" id="mf-stage-val">Raw</span></div>
+          <input type="range" id="mf-stage-slider" min="0" max="5" step="1" value="0">
+          <div class="tick-row">
+            <span data-stage="0">Raw</span>
+            <span data-stage="1">QC</span>
+            <span data-stage="2">Normalized</span>
+            <span data-stage="3">HVGs</span>
+            <span data-stage="4">PCA</span>
+            <span data-stage="5">Clustered</span>
+          </div>
+        </div>
+
+        <div class="control" id="mf-resolution-group">
+          <div class="ctl-label"><span>Leiden resolution</span><span class="val" id="mf-res-val">1.0</span></div>
+          <input type="range" id="mf-res-slider" min="0" max="2" step="1" value="1">
+          <div class="tick-row">
+            <span data-res="0">0.5</span>
+            <span data-res="1">1.0</span>
+            <span data-res="2">1.5</span>
+          </div>
+        </div>
+
+        <div class="stat-line" id="mf-qc-badge"></div>
+      </div>
+
+      <div class="plot-pane">
+        <div class="label-row">
+          <div class="label" id="mf-plot-label">Raw</div>
+          <div class="view-toggle" id="mf-cluster-view-toggle">
+            <button data-view="cluster" class="active">Clusters</button>
+            <button data-view="celltype">Cell type</button>
+          </div>
+        </div>
+        <div id="mf-plot"></div>
+        <div class="caption" id="mf-caption"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const STAGE_NAMES = ["Raw", "QC", "Normalized", "HVGs", "PCA", "Clustered"];
 const RES_VALUES = ["0.5", "1.0", "1.5"];
@@ -288,10 +367,10 @@ const geneStatus = document.getElementById('gene-status');
 const clusterViewToggle = document.getElementById('cluster-view-toggle');
 
 function updateTicks() {
-  document.querySelectorAll('[data-stage]').forEach(el => {
+  document.querySelectorAll('#gbm-app [data-stage]').forEach(el => {
     el.classList.toggle('active', el.dataset.stage === stageSlider.value);
   });
-  document.querySelectorAll('[data-res]').forEach(el => {
+  document.querySelectorAll('#gbm-app [data-res]').forEach(el => {
     el.classList.toggle('active', el.dataset.res === resSlider.value);
   });
   stageVal.textContent = STAGE_NAMES[parseInt(stageSlider.value, 10)];
@@ -414,7 +493,7 @@ function drawTissueContinuous(divId, ti, x, y, values, textArr, showlegend) {
   const trace = {
     x, y: yFlipped, mode: 'markers', type: 'scattergl',
     marker: {
-      color: values, colorscale: 'Viridis', size: 8, opacity: 0.9,
+      color: values, colorscale: 'Viridis', size: 11, opacity: 0.9,
       cmin: vmin - pad, cmax: vmax + pad,
       line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
       showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
@@ -478,7 +557,7 @@ function renderSlide() {
       x: qc.x, y: yFlipped, mode: 'markers', type: 'scattergl',
       marker: {
         color: qc.n_genes, colorscale: 'Viridis', cmin: vmin, cmax: vmax,
-        size: qc.passed_qc.map(p => p ? 8 : 4),
+        size: qc.passed_qc.map(p => p ? 11 : 5),
         opacity: qc.passed_qc.map(p => p ? 0.9 : 0.3),
         line: { width: 0.5, color: 'rgba(0,0,0,0.4)' },
         showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
@@ -507,7 +586,7 @@ function renderSlide() {
       return {
         x: idx.map(j => sp.x[j]), y: idx.map(j => yFlipped[j]),
         mode: 'markers', type: 'scattergl', name: `${cl}`,
-        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 8, opacity: 0.9,
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 11, opacity: 0.9,
                   line: { width: 0.5, color: 'rgba(0,0,0,0.4)' } },
         text: idx.map(j => spotText(j, `cluster ${cl}`)),
         hovertemplate: '%{text}<extra></extra>',
@@ -725,6 +804,420 @@ clusterViewToggle.addEventListener('click', (e) => {
 (async function init() {
   await loadManifest();
   if (manifest.length > 0) await loadSection(manifest[0].file);
+})();
+
+// ============================================================
+// MERFISH section (single-cell spatial, no tissue image) --
+// independent state/elements from the GBM section above, so the two
+// dashboards don't interfere with each other on one scrolled page.
+// ============================================================
+
+const MF_STAGE_NAMES = ["Raw", "QC", "Normalized", "HVGs", "PCA", "Clustered"];
+const MF_CAPTIONS = [
+  "Every segmented cell (CellPose-based nucleus segmentation + dilation), before any filtering. Color = raw total transcript counts per cell.",
+  "Cells below the bottom 10th percentile of total transcript count (per the paper's own QC criterion) are dimmed/shrunk — everything else carries on to normalization.",
+  "Each cell's counts normalized to a common total and log-transformed, so transcript-count differences between cells stop dominating the signal.",
+  "Right: each gene in the panel, mean expression vs normalized dispersion — the ones in white are kept as highly variable. Left: cells colored by summed expression across just that HVG set.",
+  "The HVG-only expression matrix reduced to its first two principal components (MERFISH panels are already curated/targeted, so the HVG step here just picks the most variable genes within that panel -- same idea as the GBM pipeline, smaller starting gene set).",
+  "Colored by Leiden cluster (this script's own unsupervised clustering) or, if the source file carried the paper's own H1/H2/H3 annotation, toggle to \"Cell type\" to see that instead."
+];
+
+let mf_manifest = [];
+let mf_currentData = null;
+let mf_activeGeneQuery = null;
+let mf_clusterView = 'cluster';
+
+const mf_sectionSelect = document.getElementById('mf-section-select');
+const mf_stageSlider = document.getElementById('mf-stage-slider');
+const mf_resGroup = document.getElementById('mf-resolution-group');
+const mf_resSlider = document.getElementById('mf-res-slider');
+const mf_captionEl = document.getElementById('mf-caption');
+const mf_plotLabel = document.getElementById('mf-plot-label');
+const mf_stageVal = document.getElementById('mf-stage-val');
+const mf_resVal = document.getElementById('mf-res-val');
+const mf_qcBadge = document.getElementById('mf-qc-badge');
+const mf_slideSubtitle = document.getElementById('mf-slide-subtitle');
+const mf_sampleMeta = document.getElementById('mf-sample-meta');
+const mf_geneInput = document.getElementById('mf-gene-input');
+const mf_geneList = document.getElementById('mf-gene-list');
+const mf_geneClearBtn = document.getElementById('mf-gene-clear');
+const mf_geneStatus = document.getElementById('mf-gene-status');
+const mf_clusterViewToggle = document.getElementById('mf-cluster-view-toggle');
+
+function mf_updateTicks() {
+  document.querySelectorAll('#mf-app [data-stage]').forEach(el => {
+    el.classList.toggle('active', el.dataset.stage === mf_stageSlider.value);
+  });
+  document.querySelectorAll('#mf-app [data-res]').forEach(el => {
+    el.classList.toggle('active', el.dataset.res === mf_resSlider.value);
+  });
+  mf_stageVal.textContent = MF_STAGE_NAMES[parseInt(mf_stageSlider.value, 10)];
+  mf_resVal.textContent = RES_VALUES[parseInt(mf_resSlider.value, 10)];
+}
+
+function mf_setGeneStatus(msg, isError) {
+  mf_geneStatus.textContent = msg || '';
+  mf_geneStatus.classList.toggle('error', !!isError);
+  mf_geneStatus.classList.toggle('active', !isError && !!msg);
+}
+
+async function mf_loadManifest() {
+  try {
+    const res = await fetch('merfish_dashboard_data/manifest.json');
+    if (!res.ok) throw new Error('not found');
+    mf_manifest = await res.json();
+  } catch (e) {
+    mf_manifest = [];
+  }
+  if (mf_manifest.length === 0) {
+    document.getElementById('mf-slide-plot').innerHTML =
+      '<div class="no-image">No MERFISH data found yet — run build_merfish_data.py locally against your zip files, next to dashboard.html, then reload this page.</div>';
+    mf_sectionSelect.innerHTML = '';
+    return;
+  }
+  mf_sectionSelect.innerHTML = mf_manifest.map(m => `<option value="${m.file}">${m.label}</option>`).join('');
+}
+
+async function mf_loadSection(file) {
+  const res = await fetch(`merfish_dashboard_data/${file}`);
+  mf_currentData = await res.json();
+  mf_currentData.geneExprCache = null;
+  mf_activeGeneQuery = null;
+  mf_geneInput.value = '';
+  mf_setGeneStatus('', false);
+
+  mf_qcBadge.innerHTML = `<b>${mf_currentData.n_cells_after_qc}</b> / ${mf_currentData.n_cells_raw} cells passed QC &nbsp;·&nbsp; <b>${mf_currentData.n_hvgs}</b> HVGs &nbsp;·&nbsp; ${mf_currentData.metadata.n_genes_panel}-gene panel`;
+  mf_sampleMeta.innerHTML = `<b>${mf_currentData.metadata.sample}</b>`;
+
+  const hasCellType = !!(mf_currentData.cell_type && mf_currentData.cell_type.labels);
+  mf_clusterViewToggle.querySelector('[data-view="celltype"]').style.display = hasCellType ? '' : 'none';
+  if (!hasCellType && mf_clusterView === 'celltype') mf_clusterView = 'cluster';
+
+  mf_geneList.innerHTML = (mf_currentData.queryable_genes || []).map(g => `<option value="${g}">`).join('');
+
+  mf_render();
+}
+
+async function mf_ensureGeneExprLoaded() {
+  if (mf_currentData.geneExprCache) return mf_currentData.geneExprCache;
+  if (!mf_currentData.genes_file) return null;
+  mf_setGeneStatus('Loading gene expression data…', false);
+  const res = await fetch(`merfish_dashboard_data/${mf_currentData.genes_file}`);
+  const payload = await res.json();
+  mf_currentData.geneExprCache = payload;
+  return payload;
+}
+
+async function mf_queryGene(raw) {
+  const q = (raw || '').trim();
+  if (!q) { mf_clearGeneQuery(); return; }
+  const match = (mf_currentData.queryable_genes || []).find(g => g.toLowerCase() === q.toLowerCase());
+  if (!match) {
+    mf_setGeneStatus(`"${q}" isn't in this sample's MERFISH gene panel`, true);
+    return;
+  }
+  const payload = await mf_ensureGeneExprLoaded();
+  if (!payload || !payload.genes[match]) {
+    mf_setGeneStatus(`Couldn't load expression for ${match}`, true);
+    return;
+  }
+  mf_activeGeneQuery = match;
+  mf_setGeneStatus(`Showing ${match} — log-normalized expression`, false);
+  mf_renderSlide();
+}
+
+function mf_clearGeneQuery() {
+  mf_activeGeneQuery = null;
+  mf_geneInput.value = '';
+  mf_setGeneStatus('', false);
+  mf_renderSlide();
+}
+
+function mf_cellText(j, extra) {
+  const sp = mf_currentData.spatial;
+  return `${sp.cell_id[j]}<br>raw counts: ${Math.round(sp.raw_counts[j])}` +
+    (sp.normalized_counts ? `<br>normalized counts: ${sp.normalized_counts[j].toFixed(1)}` : '') +
+    (extra ? `<br>${extra}` : '');
+}
+
+// No tissue image for MERFISH -- plain dark scatter of cell centroids,
+// axis range taken from the data itself (y not flipped: there's no image
+// coordinate system to match here).
+function mf_scatterLayout(x, y) {
+  return {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 0, r: 0, b: 0, l: 0 },
+    xaxis: { visible: false, fixedrange: false },
+    yaxis: { visible: false, scaleanchor: 'x', scaleratio: 1, fixedrange: false },
+  };
+}
+
+function mf_drawScatterContinuous(divId, x, y, values, textArr, showlegend) {
+  clearFallback(divId);
+  const vmin = Math.min(...values), vmax = Math.max(...values);
+  const pad = (vmax - vmin) < 1e-6 ? Math.max(Math.abs(vmax) * 1e-4, 0.5) : 0;
+  const trace = {
+    x, y, mode: 'markers', type: 'scattergl',
+    marker: {
+      color: values, colorscale: 'Viridis', size: 4, opacity: 0.85,
+      cmin: vmin - pad, cmax: vmax + pad,
+      showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
+    },
+    text: textArr, hovertemplate: '%{text}<extra></extra>',
+  };
+  Plotly.react(divId, [trace], { ...mf_scatterLayout(x, y), showlegend: !!showlegend }, TISSUE_CONFIG);
+}
+
+function mf_renderSlide() {
+  if (!mf_currentData) return;
+  const sp = mf_currentData.spatial;
+  const stage = parseInt(mf_stageSlider.value, 10);
+
+  if (mf_activeGeneQuery && mf_currentData.geneExprCache) {
+    const values = mf_currentData.geneExprCache.genes[mf_activeGeneQuery];
+    if (values) {
+      const text = idxRange(values.length).map(j => mf_cellText(j, `${mf_activeGeneQuery} expr: ${values[j].toFixed(2)}`));
+      mf_drawScatterContinuous('mf-slide-plot', sp.x, sp.y, values, text, false);
+      mf_slideSubtitle.textContent = `Gene query — ${mf_activeGeneQuery} (log-normalized expression)`;
+      return;
+    }
+  }
+
+  if (!sp || !sp.x || sp.x.length === 0) {
+    document.getElementById('mf-slide-plot').innerHTML = '<div class="no-image">No cell data for this sample</div>';
+    mf_slideSubtitle.textContent = '';
+    return;
+  }
+
+  if (stage === 1) {
+    const qc = mf_currentData.qc;
+    const text = qc.cell_id.map((id, j) =>
+      `${id}<br>total counts: ${Math.round(qc.total_counts[j])}` +
+      `<br>genes detected: ${Math.round(qc.n_genes[j])}` +
+      `<br>${qc.passed_qc[j] ? 'passed QC' : `FAILED QC (&lt; ${qc.min_counts_threshold} counts)`}`
+    );
+    const trace = {
+      x: qc.x, y: qc.y, mode: 'markers', type: 'scattergl',
+      marker: {
+        color: qc.n_genes, colorscale: 'Viridis',
+        size: qc.passed_qc.map(p => p ? 4 : 2),
+        opacity: qc.passed_qc.map(p => p ? 0.85 : 0.25),
+        showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
+      },
+      text, hovertemplate: '%{text}<extra></extra>',
+    };
+    clearFallback('mf-slide-plot');
+    Plotly.react('mf-slide-plot', [trace], mf_scatterLayout(qc.x, qc.y), TISSUE_CONFIG);
+    mf_slideSubtitle.textContent = `Colored by genes detected — dim/small = failed QC (< ${qc.min_counts_threshold} transcripts)`;
+
+  } else if (stage === 3) {
+    const text = idxRange(sp.hvg_score.length).map(j => mf_cellText(j, `HVG score: ${sp.hvg_score[j].toFixed(1)}`));
+    mf_drawScatterContinuous('mf-slide-plot', sp.x, sp.y, sp.hvg_score, text, false);
+    mf_slideSubtitle.textContent = `Colored by HVG score — summed expression across the ${mf_currentData.n_hvgs} highly variable genes`;
+
+  } else if (stage === 5) {
+    const yPts = sp.y;
+    let labels, legendTitle;
+    if (mf_clusterView === 'celltype' && mf_currentData.cell_type) {
+      labels = mf_currentData.cell_type.labels;
+      legendTitle = mf_currentData.cell_type.source_column || 'cell type';
+    } else {
+      const resKey = RES_VALUES[parseInt(mf_resSlider.value, 10)];
+      labels = mf_currentData.clusters[resKey];
+      legendTitle = `Leiden (res ${resKey})`;
+    }
+    const uniqueLabels = [...new Set(labels)].sort();
+    const traces = uniqueLabels.map((cl, i) => {
+      const idx = labels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
+      return {
+        x: idx.map(j => sp.x[j]), y: idx.map(j => yPts[j]),
+        mode: 'markers', type: 'scattergl', name: `${cl}`,
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 4, opacity: 0.85 },
+        text: idx.map(j => mf_cellText(j, `${legendTitle}: ${cl}`)),
+        hovertemplate: '%{text}<extra></extra>',
+      };
+    });
+    clearFallback('mf-slide-plot');
+    Plotly.react('mf-slide-plot', traces, {
+      ...mf_scatterLayout(sp.x, yPts),
+      showlegend: true,
+      legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0.4)', title: { text: legendTitle, font: { size: 9 } } },
+    }, TISSUE_CONFIG);
+    mf_slideSubtitle.textContent = `Colored by ${legendTitle}`;
+
+  } else {
+    const values = stage === 0 ? sp.raw_counts : sp.normalized_counts;
+    const text = idxRange(values.length).map(j => mf_cellText(j));
+    mf_drawScatterContinuous('mf-slide-plot', sp.x, sp.y, values, text, false);
+    mf_slideSubtitle.textContent = stage === 0
+      ? 'Colored by raw total transcript counts'
+      : 'Colored by normalized total transcript counts';
+  }
+}
+
+function mf_darkAxes() {
+  return {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 10, r: 16, b: 42, l: 46 },
+    xaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
+    yaxis: { gridcolor: '#1c1c1c', zerolinecolor: '#2a2a2a', linecolor: '#2a2a2a' },
+  };
+}
+
+function mf_renderHvgScatter(divId) {
+  clearFallback(divId);
+  const hvg = mf_currentData.hvg;
+  const colors = hvg.is_hvg.map(f => f ? '#f2f2f2' : '#3a3a3a');
+  const dark = { ...mf_darkAxes(), xaxis: { ...mf_darkAxes().xaxis, title: 'Mean expression', type: 'log' }, yaxis: { ...mf_darkAxes().yaxis, title: 'Normalized dispersion' } };
+  Plotly.react(divId, [{
+    x: hvg.mean, y: hvg.dispersion_norm, mode: 'markers', type: 'scattergl',
+    marker: { color: colors, size: 6, opacity: 0.8 },
+    text: hvg.gene_name.map((g, j) => `${g}<br>mean=${hvg.mean[j].toFixed(2)}<br>dispersion=${hvg.dispersion_norm[j].toFixed(2)}<br>${hvg.is_hvg[j] ? 'highly variable' : 'not selected'}`),
+    hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
+}
+
+function mf_renderQcScatter() {
+  clearFallback('mf-plot');
+  const qc = mf_currentData.qc;
+  const dark = { ...mf_darkAxes(), xaxis: { ...mf_darkAxes().xaxis, title: 'Total counts' }, yaxis: { ...mf_darkAxes().yaxis, title: 'Genes detected' } };
+  const text = qc.cell_id.map((id, j) =>
+    `${id}<br>total counts: ${Math.round(qc.total_counts[j])}<br>genes detected: ${Math.round(qc.n_genes[j])}` +
+    `<br>${qc.passed_qc[j] ? 'passed QC' : `FAILED QC (&lt; ${qc.min_counts_threshold} counts)`}`
+  );
+  Plotly.react('mf-plot', [{
+    x: qc.total_counts, y: qc.n_genes, mode: 'markers', type: 'scattergl',
+    marker: { color: qc.passed_qc.map(p => p ? '#4a9eff' : '#5a5a5a'), size: 5, opacity: 0.7 },
+    text, hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
+}
+
+function mf_renderMarkerDotplot() {
+  const md = mf_currentData.marker_dotplot;
+  const resKey = "1.0";
+  const d = md && md.by_res ? md.by_res[resKey] : null;
+  if (!md || !md.genes || !md.genes.length || !d) {
+    document.getElementById('mf-plot').innerHTML =
+      '<div class="no-image">No curated layer/cell-class markers found in this sample\'s gene panel</div>';
+    return;
+  }
+  const genes = md.genes, clusters = d.clusters;
+  const xs = [], ys = [], sizes = [], colors = [], text = [];
+  clusters.forEach((cl, ci) => {
+    genes.forEach((g, gi) => {
+      const frac = d.frac_expr[ci][gi], mean = d.mean_expr[ci][gi];
+      xs.push(g); ys.push(`cluster ${cl}`);
+      sizes.push(4 + frac * 26); colors.push(mean);
+      text.push(`${g}<br>cluster ${cl}<br>mean expr: ${mean.toFixed(2)}<br>% cells expressing: ${(frac * 100).toFixed(0)}%`);
+    });
+  });
+  clearFallback('mf-plot');
+  const dark = { ...mf_darkAxes(), margin: { t: 10, r: 70, b: 90, l: 90 }, xaxis: { ...mf_darkAxes().xaxis, tickangle: -40 } };
+  Plotly.react('mf-plot', [{
+    x: xs, y: ys, mode: 'markers', type: 'scattergl',
+    marker: {
+      size: sizes, color: colors, colorscale: 'Reds', showscale: true,
+      colorbar: { title: { text: 'mean expr', font: { size: 9, color: '#8a8a8a' } }, thickness: 10, tickfont: { size: 9, color: '#8a8a8a' } },
+      line: { width: 0.5, color: 'rgba(255,255,255,0.15)' },
+    },
+    text, hovertemplate: '%{text}<extra></extra>',
+  }], dark, { displayModeBar: false, responsive: true });
+}
+
+function mf_render() {
+  if (!mf_currentData) return;
+  const stage = parseInt(mf_stageSlider.value, 10);
+  mf_resGroup.style.display = stage === 5 ? 'flex' : 'none';
+  mf_clusterViewToggle.style.display = stage === 5 ? 'flex' : 'none';
+  mf_captionEl.textContent = MF_CAPTIONS[stage];
+  mf_plotLabel.textContent = MF_STAGE_NAMES[stage];
+  mf_updateTicks();
+  mf_renderSlide();
+
+  const dark = mf_darkAxes();
+  const config = { displayModeBar: false, responsive: true };
+
+  if (stage === 0) {
+    clearFallback('mf-plot');
+    Plotly.newPlot('mf-plot', [{
+      x: mf_currentData.qc.total_counts, type: 'histogram', marker: { color: '#e8e8e8' },
+    }], { ...dark, xaxis: { ...dark.xaxis, title: 'Total transcript counts' }, yaxis: { ...dark.yaxis, title: 'Number of cells' } }, config);
+
+  } else if (stage === 1) {
+    mf_renderQcScatter();
+
+  } else if (stage === 2) {
+    const sp = mf_currentData.spatial;
+    const text = idxRange(sp.raw_counts.length).map(j => mf_cellText(j));
+    mf_drawScatterContinuous('mf-plot', sp.x, sp.y, sp.raw_counts, text, false);
+
+  } else if (stage === 3) {
+    mf_renderHvgScatter('mf-plot');
+
+  } else if (stage === 4) {
+    clearFallback('mf-plot');
+    const pca = mf_currentData.pca;
+    Plotly.newPlot('mf-plot', [{
+      x: pca.pc1, y: pca.pc2, mode: 'markers', type: 'scattergl',
+      marker: { color: '#e8e8e8', size: 4, opacity: 0.6 },
+      text: pca.cell_id.map((id, i) => `${id}<br>total counts: ${pca.total_counts[i]}`),
+      hovertemplate: '%{text}<extra></extra>',
+    }], { ...dark, xaxis: { ...dark.xaxis, title: 'PC1' }, yaxis: { ...dark.yaxis, title: 'PC2' } }, config);
+
+  } else if (stage === 5) {
+    if (mf_clusterView === 'dotplot') {
+      mf_renderMarkerDotplot();
+    } else {
+      const pca = mf_currentData.pca;
+      let labels, legendTitle;
+      if (mf_clusterView === 'celltype' && mf_currentData.cell_type) {
+        labels = mf_currentData.cell_type.labels;
+        legendTitle = mf_currentData.cell_type.source_column || 'cell type';
+      } else {
+        const resKey = RES_VALUES[parseInt(mf_resSlider.value, 10)];
+        labels = mf_currentData.clusters[resKey];
+        legendTitle = `Leiden (res ${resKey})`;
+      }
+      const uniqueLabels = [...new Set(labels)].sort();
+      const traces = uniqueLabels.map((cl, i) => {
+        const idx = labels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
+        return {
+          x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
+          mode: 'markers', type: 'scattergl', name: `${cl}`,
+          marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 4, opacity: 0.7 },
+          text: idx.map(j => `${pca.cell_id[j]}<br>${legendTitle}: ${cl}`),
+          hovertemplate: '%{text}<extra></extra>',
+        };
+      });
+      clearFallback('mf-plot');
+      Plotly.newPlot('mf-plot', traces, {
+        ...dark, xaxis: { ...dark.xaxis, title: 'PC1' }, yaxis: { ...dark.yaxis, title: 'PC2' },
+        showlegend: true,
+        legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0)', title: { text: `${uniqueLabels.length} groups`, font: { size: 9 } } },
+      }, config);
+    }
+  }
+}
+
+mf_sectionSelect.addEventListener('change', () => mf_loadSection(mf_sectionSelect.value));
+mf_stageSlider.addEventListener('input', mf_render);
+mf_resSlider.addEventListener('input', mf_render);
+mf_geneInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') mf_queryGene(mf_geneInput.value); });
+mf_geneInput.addEventListener('change', () => mf_queryGene(mf_geneInput.value));
+mf_geneClearBtn.addEventListener('click', mf_clearGeneQuery);
+mf_clusterViewToggle.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  mf_clusterView = btn.dataset.view;
+  mf_clusterViewToggle.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  mf_render();
+});
+
+(async function mf_init() {
+  await mf_loadManifest();
+  if (mf_manifest.length > 0) await mf_loadSection(mf_manifest[0].file);
 })();
 </script>
 </body>
