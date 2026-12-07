@@ -55,22 +55,21 @@
     position: relative;
     border-right: 1px solid var(--line);
     background: #000;
-  }
-  .slides iframe {
-    width: 100%; height: 100%; border: 0; display: block;
+    display: flex; flex-direction: column;
   }
   .slides .label {
-    position: absolute; top: 14px; left: 18px;
+    padding: 14px 18px 2px 18px;
     font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--text-faint); pointer-events: none;
   }
-  .slides .fullscreen-link {
-    position: absolute; top: 12px; right: 18px;
-    font-size: 11px; letter-spacing: 0.04em; color: var(--text-dim);
-    text-decoration: none; border: 1px solid var(--line);
-    padding: 5px 10px;
+  .slides .subtitle {
+    padding: 0 18px; font-size: 11.5px; color: var(--text-dim);
   }
-  .slides .fullscreen-link:hover { color: var(--text); border-color: var(--text-dim); }
+  #slide-plot { flex: 1; min-height: 0; }
+  .slides .no-image {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    color: var(--text-faint); font-size: 12px; letter-spacing: 0.02em;
+  }
 
   .right {
     display: grid;
@@ -150,8 +149,8 @@
   <div class="main">
     <div class="slides">
       <div class="label">ST slide</div>
-      <a class="fullscreen-link" id="fullscreen-link" href="#" target="_blank" rel="noopener">Open full screen ↗</a>
-      <iframe id="slide-frame" src="about:blank"></iframe>
+      <div class="subtitle" id="slide-subtitle"></div>
+      <div id="slide-plot"></div>
     </div>
 
     <div class="right">
@@ -202,8 +201,9 @@ const CAPTIONS = [
   "Same PCA embedding, now colored by Leiden cluster. Try the resolution slider — lower resolution merges similar clusters together, higher splits them further. These are this script's own unsupervised clusters, not a published annotation from the paper."
 ];
 
+const CLUSTER_PALETTE = ['#e8e8e8','#8a8a8a','#4a9eff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#aed581','#9575cd','#4db6ac','#ffb74d','#7986cb','#dce775','#4fc3f7'];
+
 let manifest = [];
-let linksBySection = {};
 let currentData = null;
 
 const sectionSelect = document.getElementById('section-select');
@@ -215,8 +215,7 @@ const plotLabel = document.getElementById('plot-label');
 const stageVal = document.getElementById('stage-val');
 const resVal = document.getElementById('res-val');
 const qcBadge = document.getElementById('qc-badge');
-const slideFrame = document.getElementById('slide-frame');
-const fullscreenLink = document.getElementById('fullscreen-link');
+const slideSubtitle = document.getElementById('slide-subtitle');
 
 function updateTicks() {
   document.querySelectorAll('[data-stage]').forEach(el => {
@@ -233,30 +232,81 @@ async function loadManifest() {
   const res = await fetch('dashboard_data/manifest.json');
   manifest = await res.json();
   sectionSelect.innerHTML = manifest.map(m => `<option value="${m.file}">${m.label}</option>`).join('');
-
-  try {
-    const linksRes = await fetch('out_site/gbm_links.json');
-    linksBySection = await linksRes.json();
-  } catch (e) {
-    console.warn('Could not load gbm_links.json', e);
-  }
-}
-
-function setSlide(label) {
-  const url = linksBySection[label];
-  if (url) {
-    slideFrame.src = url;
-    fullscreenLink.href = url;
-  }
 }
 
 async function loadSection(file) {
   const res = await fetch(`dashboard_data/${file}`);
   currentData = await res.json();
   qcBadge.innerHTML = `<b>${currentData.n_spots_after_qc}</b> / ${currentData.n_spots_raw} spots passed QC &nbsp;·&nbsp; <b>${currentData.n_hvgs}</b> HVGs`;
-  const label = manifest.find(m => m.file === file)?.label;
-  setSlide(label);
   render();
+}
+
+function renderSlide() {
+  if (!currentData) return;
+  const ti = currentData.tissue_image;
+  const sp = currentData.spatial;
+  const stage = parseInt(stageSlider.value, 10);
+
+  if (!ti || !ti.file || !sp || !sp.x || sp.x.length === 0) {
+    document.getElementById('slide-plot').innerHTML =
+      '<div class="no-image">No tissue image available for this section</div>';
+    slideSubtitle.textContent = '';
+    return;
+  }
+
+  // Image row 0 is the top; Plotly's y-axis increases upward, so flip.
+  const yFlipped = sp.y.map(y => ti.height - y);
+
+  const dark = {
+    paper_bgcolor: '#000', plot_bgcolor: '#000',
+    font: { color: '#ccc', family: '"Helvetica Neue", Helvetica, Arial, sans-serif', size: 11 },
+    margin: { t: 0, r: 0, b: 0, l: 0 },
+    xaxis: { range: [0, ti.width], visible: false, fixedrange: false },
+    yaxis: { range: [0, ti.height], visible: false, scaleanchor: 'x', scaleratio: 1, fixedrange: false },
+    images: [{
+      source: `dashboard_data/${ti.file}`, xref: 'x', yref: 'y',
+      x: 0, y: ti.height, sizex: ti.width, sizey: ti.height,
+      sizing: 'stretch', layer: 'below',
+    }],
+  };
+  const config = { displayModeBar: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'] };
+
+  let traces, subtitle;
+  if (stage === 4) {
+    const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
+    const clusterLabels = currentData.clusters[resKey];
+    const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
+    traces = uniqueClusters.map((cl, i) => {
+      const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
+      return {
+        x: idx.map(j => sp.x[j]), y: idx.map(j => yFlipped[j]),
+        mode: 'markers', type: 'scattergl', name: `${cl}`,
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 5, opacity: 0.85 },
+        hovertemplate: `cluster ${cl}<extra></extra>`,
+      };
+    });
+    subtitle = `Colored by Leiden cluster (resolution ${resKey})`;
+  } else {
+    const values = stage === 0 ? sp.raw_counts : currentData.normalized.counts_per_spot_before_log;
+    traces = [{
+      x: sp.x, y: yFlipped, mode: 'markers', type: 'scattergl',
+      marker: {
+        color: values, colorscale: 'Viridis', size: 5, opacity: 0.85,
+        showscale: true, colorbar: { thickness: 10, len: 0.5, outlinewidth: 0, tickfont: { size: 9, color: '#8a8a8a' } },
+      },
+      hovertemplate: 'counts=%{marker.color:.0f}<extra></extra>',
+    }];
+    subtitle = stage === 0
+      ? 'Colored by raw total counts'
+      : 'Colored by normalized total counts — note how uniform this looks now';
+  }
+
+  Plotly.react('slide-plot', traces, {
+    ...dark,
+    showlegend: stage === 4,
+    legend: { font: { size: 9, color: '#8a8a8a' }, bgcolor: 'rgba(0,0,0,0.4)' },
+  }, config);
+  slideSubtitle.textContent = subtitle;
 }
 
 function render() {
@@ -266,6 +316,7 @@ function render() {
   captionEl.textContent = CAPTIONS[stage];
   plotLabel.textContent = STAGE_NAMES[stage];
   updateTicks();
+  renderSlide();
 
   const dark = {
     paper_bgcolor: '#000', plot_bgcolor: '#000',
@@ -319,13 +370,12 @@ function render() {
     const resKey = RES_VALUES[parseInt(resSlider.value, 10)];
     const clusterLabels = currentData.clusters[resKey];
     const uniqueClusters = [...new Set(clusterLabels)].sort((a, b) => parseInt(a) - parseInt(b));
-    const palette = ['#e8e8e8','#8a8a8a','#4a9eff','#ff8a65','#81c784','#ba68c8','#ffd54f','#4dd0e1','#f06292','#a1887f','#aed581','#9575cd','#4db6ac','#ffb74d','#7986cb','#dce775','#4fc3f7'];
     const traces = uniqueClusters.map((cl, i) => {
       const idx = clusterLabels.map((c, j) => c === cl ? j : -1).filter(j => j >= 0);
       return {
         x: idx.map(j => pca.pc1[j]), y: idx.map(j => pca.pc2[j]),
         mode: 'markers', type: 'scattergl', name: `${cl}`,
-        marker: { color: palette[i % palette.length], size: 4, opacity: 0.75 },
+        marker: { color: CLUSTER_PALETTE[i % CLUSTER_PALETTE.length], size: 4, opacity: 0.75 },
         text: idx.map(j => `${pca.spot_id[j]}<br>cluster ${cl}<br>total counts: ${pca.total_counts[j]}`),
         hovertemplate: '%{text}<extra></extra>',
       };
